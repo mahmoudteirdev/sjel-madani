@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findPeople, getHousehold, getPeople, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findPeople, getHousehold, getPeople, getStats, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -156,6 +156,10 @@ describe('employee link', () => {
       { eid: 'E-3', person: null, link: 'not-found' },
       { eid: 'E-4', person: null, link: 'no-id' },
     ])
+  })
+  it('counts linked employees in the stats', () => {
+    expect(getStats(run)).toMatchObject({ people: 2, employees: 4, linkedEmployees: 1, govs: 0, areas: 0 })
+    expect(getStats(run).sizeBytes).toBeGreaterThan(0)
   })
   it('shows employment on the linked citizen only', () => {
     const [a, b] = getPeople(run, [1, 2])

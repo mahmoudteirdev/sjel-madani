@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { ago, compact, count, results, size } from './format'
+import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
+
+const memory = () => {
+  const m = new Map<string, string>()
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+}
+const rec = (q: string, at = 1, smart = true): Recent => ({ q, smart, kind: 'name', total: 1, at })
+
+describe('format', () => {
+  it('groups and compacts counts with Latin digits', () => {
+    expect(count(3559320)).toBe('3,559,320')
+    expect(compact(3559320)).toBe('3.55M')
+    expect(compact(13873)).toBe('13,873')
+  })
+  it('formats sizes', () => {
+    expect(size(477233152)).toBe('455 MB')
+    expect(size(1.4 * 1024 ** 3)).toBe('1.4 GB')
+  })
+  it('uses the right Arabic count form', () => {
+    expect([0, 1, 2, 3, 10, 11, 38, 103, 111].map(results)).toEqual([
+      'لا نتائج', 'نتيجة واحدة', 'نتيجتان', '3 نتائج', '10 نتائج', '11 نتيجة', '38 نتيجة', '103 نتائج', '111 نتيجة',
+    ])
+  })
+  it('writes relative times in Arabic with Latin digits', () => {
+    const now = Date.UTC(2026, 11, 12, 12)
+    expect(ago(now - 4 * 60_000, now)).toBe('قبل 4 دقائق')
+    expect(ago(now - 12 * 60_000, now)).toBe('قبل 12 دقيقة')
+    expect(ago(now - 86_400_000, now)).toBe('أمس')
+    expect(ago(now - 5_000, now)).toBe('الآن')
+  })
+})
+
+describe('recent searches', () => {
+  it('keeps the newest first and at most 10', () => {
+    const s = memory()
+    for (let i = 0; i < 12; i++) addRecent(rec(`q${i}`, i), s)
+    const list = loadRecent(s)
+    expect(list).toHaveLength(MAX_RECENT)
+    expect(list[0].q).toBe('q11')
+  })
+  it('moves a repeated search to the top instead of duplicating it', () => {
+    const s = memory()
+    addRecent(rec('a'), s); addRecent(rec('b'), s); addRecent(rec('a', 9), s)
+    expect(loadRecent(s).map(r => [r.q, r.at])).toEqual([['a', 9], ['b', 1]])
+  })
+  it('keeps smart and strict searches for the same text apart', () => {
+    const s = memory()
+    addRecent(rec('a', 1, true), s); addRecent(rec('a', 2, false), s)
+    expect(loadRecent(s)).toHaveLength(2)
+  })
+  it('ignores corrupt or foreign storage', () => {
+    const s = memory()
+    s.setItem('sjel.recent', '{not json')
+    expect(loadRecent(s)).toEqual([])
+    s.setItem('sjel.recent', JSON.stringify([{ q: 1 }, rec('ok')]))
+    expect(loadRecent(s).map(r => r.q)).toEqual(['ok'])
+  })
+  it('clears everything', () => {
+    const s = memory()
+    addRecent(rec('a'), s)
+    expect(clearRecent(s)).toEqual([])
+    expect(loadRecent(s)).toEqual([])
+  })
+})

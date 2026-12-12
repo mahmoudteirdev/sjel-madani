@@ -9,10 +9,12 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "build-index": "node --max-old-space-size=8192 scripts/build-index.ts"
+    "build-index": "node --max-old-space-size=8192 scripts/build-index.ts",
+    "bench-index": "node scripts/bench-index.ts"
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
+    "lucide-react": "^0.460.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1,2 +1,17 @@
 /* App-level base. Colours and sizes come only from tokens.css. */
 body { margin: 0; min-height: 100vh; }
+
+/* Gaps in the design system, filled with existing tokens (to be added to bundle.css):
+   - search bar error state: the spec names `is-err` (danger border) but bundle.css has no rule;
+   - unavailable nav items and chips: the spec asks for ink-disabled + aria-disabled. */
+.sm-search.is-err, .sm-search.is-err:focus-within { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger), var(--shadow-md); }
+.sm-webbar__nav a[aria-disabled="true"] { color: var(--ink-disabled); cursor: not-allowed; }
+.sm-chip[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.sm-search input:disabled { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* The design system's stats grid is fixed at 4 columns; on narrow screens it overflows. */
+@media (max-width: 900px) { .sm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

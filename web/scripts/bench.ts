@@ -1,6 +1,6 @@
-// قياس سرعة البحث على الفهرس الحقيقي. يعمل في المتصفح (worker) وفي Node بالاستعلامات نفسها
+// قياس سرعة البحث على الفهرس الحقيقي بالاستعلامات نفسها في كل تشغيل
 // (بذرة ثابتة)، ويعيد أزمنة وبصمة للنتائج فقط: لا أسماء ولا هويات.
-import { findPeople, getHousehold, type RunSql } from './query.ts'
+import { findPeople, getHousehold, type RunSql } from '../src/db/query.ts'
 
 export interface Stats { n: number; median: number; p95: number; max: number }
 export interface BenchResult {

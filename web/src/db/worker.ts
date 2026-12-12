@@ -1,14 +1,21 @@
 // سجل مدني · عامل قاعدة البيانات. SQLite (WASM) على OPFS عبر opfs-sahpool:
 // لا يحتاج ترويسات COOP/COEP، وأسرع من opfs العادي. كل الاستعلامات تعمل هنا خارج الخيط الرئيسي.
-import sqlite3InitModule, { type OpfsSAHPoolDatabase } from '@sqlite.org/sqlite-wasm'
-import { runBench } from './bench.ts'
-import { findPeople, getPeople, type RunSql, type SqlValue } from './query.ts'
+import sqlite3InitModule, { type OpfsSAHPoolDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm'
+import { findPeople, getPeople, getStats, type RunSql, type SqlValue } from './query.ts'
 import type { Request, Response, Status } from './protocol.ts'
 
 const DB_NAME = '/sjel-index.sqlite'
 
 const sqlite3 = await sqlite3InitModule()
-const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'sjel', initialCapacity: 4 })
+// التخزين لا يفتحه إلا تبويب واحد. preserveOnInitFailure ضروري: بدونه تحاول المكتبة عند فشل البدء
+// (مثلًا لأن التطبيق مفتوح في تبويب آخر) حذف كل تخزينها، أي الفهرس المستورد.
+let pool: SAHPoolUtil | null = null
+let problem: 'locked' | 'unsupported' | null = null
+try {
+  pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'sjel', initialCapacity: 4, preserveOnInitFailure: true })
+} catch (e) {
+  problem = (e as DOMException)?.name === 'NoModificationAllowedError' ? 'locked' : 'unsupported'
+}
 let db: OpfsSAHPoolDatabase | null = null
 
 const run: RunSql = (sql, params = []) => {
@@ -19,6 +26,7 @@ const run: RunSql = (sql, params = []) => {
 function open(): Status {
   db?.close()
   db = null
+  if (!pool) return { ready: false, problem: problem ?? 'unsupported' }
   if (!pool.getFileNames().includes(DB_NAME)) return { ready: false }
   db = new pool.OpfsSAHPoolDb(DB_NAME)
   db.exec('PRAGMA query_only = 1; PRAGMA cache_size = -65536;') // 64 MB ذاكرة مؤقتة للصفحات
@@ -28,6 +36,8 @@ function open(): Status {
 
 /** يستورد الفهرس قطعةً قطعة من ملف أو رابط، دون تحميله كله في الذاكرة. */
 async function importIndex(source: File | string, post: (r: Response) => void, reqId: number): Promise<Status> {
+  if (!pool) throw new Error(problem === 'locked' ? 'locked' : 'unsupported')
+  const target = pool
   db?.close()
   db = null
   let stream: ReadableStream<Uint8Array>
@@ -44,7 +54,7 @@ async function importIndex(source: File | string, post: (r: Response) => void, r
   const reader = stream.getReader()
   let done = 0
   let lastPost = 0
-  await pool.importDb(DB_NAME, async () => {
+  await target.importDb(DB_NAME, async () => {
     const r = await reader.read()
     if (r.done) return undefined
     done += r.value.byteLength
@@ -63,7 +73,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
       const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset })
       return { ...r, people: getPeople(run, r.rids), ms: performance.now() - t }
     }
-    case 'bench': return runBench(run, () => performance.now(), req.n)
+    case 'stats': return getStats(run)
   }
 }
 

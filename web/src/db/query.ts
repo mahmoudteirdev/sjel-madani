@@ -93,6 +93,32 @@ export function findPeople(
   return { error: null, total, rids: rows.map(r => Number(r.rid)), suggestion: null }
 }
 
+export interface IndexStats {
+  people: number
+  employees: number
+  linkedEmployees: number
+  govs: number
+  areas: number
+  builtAt: string
+  sizeBytes: number
+}
+
+/** أرقام بطاقات الشاشة الرئيسية ولوحة الفهرس. */
+export function getStats(run: RunSql): IndexStats {
+  const n = (sql: string) => Number(run(sql)[0].n)
+  // أعداد المواطنين والموظفين من meta: count(*) على 3.5 مليون سجل يقرأ فهرسًا كاملًا من القرص.
+  const meta = Object.fromEntries(run('SELECT key, value FROM meta').map(r => [r.key, r.value]))
+  return {
+    people: Number(meta.people),
+    employees: Number(meta.employees),
+    linkedEmployees: n("SELECT count(*) AS n FROM employees WHERE link = 'linked'"),
+    govs: n('SELECT count(*) AS n FROM govs'),
+    areas: n('SELECT count(*) AS n FROM areas'),
+    builtAt: String(meta.built_at),
+    sizeBytes: n('SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()'),
+  }
+}
+
 /** السجلات الكاملة لأرقام rid، بالترتيب نفسه. */
 export function getPeople(run: RunSql, rids: readonly number[]): PersonRow[] {
   if (!rids.length) return []

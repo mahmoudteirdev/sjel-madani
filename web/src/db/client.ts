@@ -1,10 +1,12 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { BenchResult, FindResponse, Request, Response, Status } from './protocol.ts'
+import type { FindResponse, IndexStats, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+// عند التحديث الساخن في التطوير: أوقف العامل القديم حتى لا يبقى ممسكًا بملفات التخزين.
+import.meta.hot?.dispose(() => worker.terminate())
 const pending = new Map<number, Pending>()
 let nextId = 1
 
@@ -41,5 +43,5 @@ export const db = {
   status: () => call<Status>({ type: 'status' }),
   import: (source: File | string, onProgress?: Pending['onProgress']) => call<Status>({ type: 'import', source }, onProgress),
   find: (query: string, { smart = true, offset = 0 } = {}) => call<FindResponse>({ type: 'find', query, smart, offset }),
-  bench: (n = 200) => call<BenchResult>({ type: 'bench', n }),
+  stats: () => call<IndexStats>({ type: 'stats' }),
 }
