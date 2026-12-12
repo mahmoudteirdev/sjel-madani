@@ -12,6 +12,7 @@
     "build-index": "node --max-old-space-size=8192 scripts/build-index.ts"
   },
   "dependencies": {
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
