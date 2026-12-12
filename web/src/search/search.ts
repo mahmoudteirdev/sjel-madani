@@ -113,31 +113,55 @@ export function levenshtein(a: string, b: string): number {
 }
 
 /** رموز بالكتابة الأصلية (للعرض في «هل تقصد»)، مع دمج البادئات كما في normalize(). */
-const rawTokens = (s: string | null | undefined): string[] =>
+export const rawTokens = (s: string | null | undefined): string[] =>
   collapse(String(s ?? '')).replace(RAW_PREFIXES, '$1').split(' ').filter(Boolean)
 
-/** «هل تقصد»: يصحح كل جزء غير معروف بفرق حرف واحد، ويُرجع الاقتراح فقط إن كان يُعطي نتائج. */
-export function suggest(query: string, people: readonly NameRecord[]): string | null {
+/** معجم «هل تقصد»: الرمز المطبّع ← كتابته الأصلية (آخر كتابة تفوز). يبنيه الفهرس بالترتيب نفسه. */
+export function buildVocab(people: readonly NameRecord[]): Map<string, string> {
   const vocab = new Map<string, string>()
   for (const p of people)
     for (const x of [p.first, p.father, p.grand, p.family])
       for (const w of rawTokens(x)) vocab.set(normalize(w), w)
+  return vocab
+}
+
+/**
+ * «هل تقصد» على أي معجم. lookup(t) يعيد الكتابة الأصلية للرمز t أو undefined،
+ * near(t) يعيد المرشحين بترتيب ثابت، hasResults يتحقق أن الاقتراح يُعطي نتائج.
+ */
+export function suggestWith(
+  query: string,
+  lookup: (t: string) => string | undefined,
+  near: (t: string) => Iterable<[string, string]>,
+  hasResults: (cand: string) => boolean,
+): string | null {
   let changed = false
   const out = rawTokens(query).map(w => {
     const t = normalize(w)
-    if (vocab.has(t)) return w
+    if (lookup(t) !== undefined) return w
     let best: string | null = null
     let bd = 2
-    for (const k of vocab.keys()) {
+    for (const [k, display] of near(t)) {
       const dd = levenshtein(t, k)
-      if (dd < bd) { bd = dd; best = k }
+      if (dd < bd) { bd = dd; best = display }
     }
-    if (best !== null) { changed = true; return vocab.get(best)! }
+    if (best !== null) { changed = true; return best }
     return w
   })
   if (!changed) return null
   const cand = out.join(' ').replace(/(^|\s)(ابو|أبو)(?=\S)/g, '$1$2 ')
-  return people.some(p => matches(p, cand, true)) ? cand : null
+  return hasResults(cand) ? cand : null
+}
+
+/** «هل تقصد»: يصحح كل جزء غير معروف بفرق حرف واحد، ويُرجع الاقتراح فقط إن كان يُعطي نتائج. */
+export function suggest(query: string, people: readonly NameRecord[]): string | null {
+  const vocab = buildVocab(people)
+  return suggestWith(
+    query,
+    t => vocab.get(t),
+    () => vocab.entries(),
+    cand => people.some(p => matches(p, cand, true)),
+  )
 }
 
 /** 401237958 ← 401 237 958 للعرض. يُنسخ دائمًا دون مسافات. */

@@ -1,0 +1,8 @@
+# Real registry data and indexes built from it: never commit.
+*.mdb
+*.accdb
+*.ldb
+*.laccdb
+*.sqlite*
+*.sqlite3
+*.db

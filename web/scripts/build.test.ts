@@ -1,0 +1,211 @@
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it } from 'vitest'
+import { findPeople, getHousehold, getPeople, type RunSql, type SqlValue } from '../src/db/query.ts'
+import sample from '../src/search/sample-data.json' with { type: 'json' }
+import { search, type NameRecord, type Person } from '../src/search/search.ts'
+import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
+
+function open(src: Source) {
+  const db = new DatabaseSync(':memory:')
+  buildIndex(db, src)
+  const cache = new Map<string, ReturnType<DatabaseSync['prepare']>>()
+  const run: RunSql = (sql, params = []) => {
+    let st = cache.get(sql)
+    if (!st) { st = db.prepare(sql); cache.set(sql, st) }
+    return st.all(...params) as Record<string, SqlValue>[]
+  }
+  return { db, run }
+}
+
+const person = (p: Partial<SourcePerson> & { id: string }): SourcePerson => ({
+  first: null, father: null, grand: null, family: null, mother: null, dob: null,
+  gov: null, area: null, hoodNo: null, houseNo: null, hood: null, nahia: null, ...p,
+})
+const employee = (e: Partial<SourceEmployee>): SourceEmployee => ({
+  eid: null, id: null, first: null, father: null, grand: null, family: null, dob: null, birthplace: null,
+  gender: null, mother: null, marital: null, children: null, spouse: null, address: null, job: null,
+  grade: null, start: null, workplace: null, ...e,
+})
+
+// ── بيانات اصطناعية بحالات صعبة، بمولّد ثابت البذرة ──
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const rand = rng(20261212)
+const pick = <T,>(a: readonly T[]): T => a[Math.floor(rand() * a.length)]
+const FIRST = ['سجى', 'سجي', 'محمد', 'مُحَمَّد', 'محمـــد', 'أحمد', 'احمد', 'عائشة', 'عائشه', 'عايشه', 'آمنة', 'امنه',
+  'يوسف', 'فاطمة', 'مصطفى', 'مصطفي', 'مؤمن', 'مومن', 'هانئ', 'هاني', 'إبراهيم', 'ابراهيم', 'عبد الله', 'عبدالله',
+  'عبد الرحمن', 'ناجي', 'سالم', 'خليل', 'محمود', 'علي', 'حسن']
+const FAMILY = ['ابو طير', 'أبو طير', 'ابوطير', 'أبو سمرة', 'ابوسمره', 'الأغا', 'الاغا', 'أبو عبد الله', 'ابو عبدالله',
+  'بن علي', 'ابن خلدون', 'إبن خلدون', 'نصار', 'النجار', 'ابو', 'أَبو طير', 'ام علي']
+const part = (pool: readonly string[]) => {
+  const r = rand()
+  if (r < 0.05) return null
+  if (r < 0.07) return ''
+  let s = pick(pool)
+  if (rand() < 0.05) s = `  ${s.replace(' ', '   ')} `
+  if (rand() < 0.02) s = `${s} ـ`
+  return s
+}
+const usedIds = new Set<string>()
+const newId = () => {
+  let id: string
+  do {
+    const len = rand() < 0.02 ? 6 + Math.floor(rand() * 3) : 9
+    id = (rand() < 0.05 ? '0' : String(1 + Math.floor(rand() * 9))) + String(Math.floor(rand() * 1e9)).padStart(9, '0').slice(0, len - 1)
+  } while (usedIds.has(id))
+  usedIds.add(id)
+  return id
+}
+
+const samplePeople = (sample as Person[]).map(p => person({ id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family }))
+for (const p of samplePeople) usedIds.add(p.id)
+const people: SourcePerson[] = [
+  ...samplePeople,
+  ...Array.from({ length: 3000 }, () =>
+    person({ id: newId(), first: part(FIRST), father: part(FIRST), grand: part(FIRST), family: part(FAMILY) })),
+]
+const js: NameRecord[] = people.map(p => ({ id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family }))
+
+// ── استعلامات: أجزاء أسماء بأي ترتيب واختلافات كتابة، أخطاء حرف واحد، هويات، ومدخلات خاطئة ──
+const variant = (s: string) => {
+  const r = rand()
+  if (r < 0.2) return s.replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  if (r < 0.3) return s.replace(/أ/g, 'ا')
+  if (r < 0.4) return s.replace(/ /g, '')
+  if (r < 0.45) return s.replace(/(.)/, '$1َ')
+  return s
+}
+const typo = (s: string) => {
+  const i = Math.floor(rand() * s.length)
+  const r = rand()
+  return r < 0.4 ? s.slice(0, i) + 'ك' + s.slice(i + 1) : r < 0.7 ? s.slice(0, i) + s.slice(i + 1) : s.slice(0, i) + 'ل' + s.slice(i)
+}
+const queries = new Set<string>(['', '   ', '123', '1234', '12345678901', 'زززز', 'ابو', 'عبد', 'سجى نادي ابو طير'])
+for (let i = 0; i < 400; i++) {
+  const p = pick(people)
+  const parts = [p.first, p.father, p.grand, p.family].filter((x): x is string => !!x && !!x.trim())
+  if (!parts.length) continue
+  const chosen = parts.filter(() => rand() < 0.6)
+  const q = (chosen.length ? chosen : [parts[0]]).sort(() => rand() - 0.5).map(variant)
+  queries.add(q.join(' '))
+  if (rand() < 0.5) { q[0] = typo(q[0]); queries.add(q.join(' ')) }
+}
+for (const p of [...FIRST, ...FAMILY]) { queries.add(p); queries.add(typo(p)) }
+for (let i = 0; i < 100; i++) {
+  const id = pick(people).id
+  const pre = id.slice(0, 5 + Math.floor(rand() * 5))
+  queries.add(pre)
+  queries.add(pre.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]))
+  if (id.length === 9) queries.add(`${id.slice(0, 3)} ${id.slice(3, 6)} ${id.slice(6)}`)
+}
+queries.add('999999999')
+
+describe('index search matches search.ts exactly', () => {
+  const { run } = open({ govs: [], areas: [], people, employees: [] })
+  for (const smart of [true, false]) {
+    it(`${queries.size} queries, ${smart ? 'smart' : 'strict'} mode`, () => {
+      let withResults = 0
+      let withSuggestion = 0
+      for (const q of queries) {
+        const want = search(js, q, { smart })
+        const got = findPeople(run, q, { smart, limit: 1e9 })
+        expect({ q, error: got.error, ids: got.rids.map(r => people[r - 1].id), suggestion: got.suggestion })
+          .toEqual({ q, error: want.error, ids: want.results.map(p => p.id), suggestion: want.suggestion })
+        expect(got.total).toBe(want.results.length)
+        if (want.results.length) withResults++
+        if (want.suggestion) withSuggestion++
+      }
+      // تأكد أن العينة تغطي الحالات فعلًا، لا نتائج فارغة فقط.
+      expect(withResults).toBeGreaterThan(queries.size / 2)
+      expect(withSuggestion).toBeGreaterThan(10)
+    }, 120_000) // المرجع search() يعيد بناء معجم «هل تقصد» في كل استعلام بلا نتائج، فهو البطيء هنا.
+  }
+
+  it('pages with limit and offset', () => {
+    const all = findPeople(run, 'محمد', { limit: 1e9 })
+    expect(all.total).toBeGreaterThan(100)
+    expect(findPeople(run, 'محمد', { limit: 50, offset: 50 }).rids).toEqual(all.rids.slice(50, 100))
+    expect(findPeople(run, 'محمد').rids).toHaveLength(50)
+  })
+})
+
+describe('employee link', () => {
+  const { run } = open({
+    govs: [], areas: [],
+    people: [
+      person({ id: '400000001', first: 'أحمد', family: 'نصار' }),
+      person({ id: '400000002', first: 'سالم', family: 'نصار' }),
+    ],
+    employees: [
+      employee({ eid: 'E-1', id: '400000001', first: 'احمد', job: 'محاسب', workplace: 'وزارة المالية' }),
+      employee({ eid: 'E-2', id: '400000002', first: 'خليل' }),
+      employee({ eid: 'E-3', id: '499999999', first: 'علي' }),
+      employee({ eid: 'E-4', id: '  ', first: 'علي' }),
+    ],
+  })
+  it('links only when ID and normalized first name both match', () => {
+    expect(run('SELECT eid, person, link FROM employees ORDER BY rid')).toEqual([
+      { eid: 'E-1', person: 1, link: 'linked' },
+      { eid: 'E-2', person: null, link: 'name-mismatch' },
+      { eid: 'E-3', person: null, link: 'not-found' },
+      { eid: 'E-4', person: null, link: 'no-id' },
+    ])
+  })
+  it('shows employment on the linked citizen only', () => {
+    const [a, b] = getPeople(run, [1, 2])
+    expect([a.eid, a.job, a.workplace]).toEqual(['E-1', 'محاسب', 'وزارة المالية'])
+    expect([b.eid, b.job]).toEqual([null, null])
+  })
+})
+
+describe('getPeople', () => {
+  const { run } = open({
+    govs: [[1, 'خان يونس']], areas: [[7, 'بني سهيلا']],
+    people: [
+      person({ id: '400000001', first: '  سجى ', family: 'ابو  طير', dob: '1996-04-12', gov: 1, area: 7, hoodNo: 4, houseNo: 112 }),
+      person({ id: '400000002', first: 'محمد' }),
+    ],
+    employees: [],
+  })
+  it('returns rows in the requested order with lookup names and cleaned text', () => {
+    const rows = getPeople(run, [2, 1])
+    expect(rows.map(r => r.rid)).toEqual([2, 1])
+    expect(rows[1]).toMatchObject({ id: '400000001', first: 'سجى', family: 'ابو طير', dob: '1996-04-12', gov: 'خان يونس', area: 'بني سهيلا', hood_no: 4, house_no: 112 })
+    expect(rows[0]).toMatchObject({ gov: null, area: null, mother: null })
+  })
+})
+
+describe('household', () => {
+  const { run } = open({
+    govs: [], areas: [],
+    people: [
+      person({ id: '400000001', area: 7, hoodNo: 4, houseNo: 112 }),
+      person({ id: '400000002', area: 7, hoodNo: 4, houseNo: 112 }),
+      person({ id: '400000003', area: 7, hoodNo: 4, houseNo: 113 }),
+      person({ id: '400000004', area: 8, hoodNo: 4, houseNo: 112 }),
+      person({ id: '400000005', area: 7, hoodNo: 4, houseNo: 0 }),
+      person({ id: '400000006', area: 7, hoodNo: 4, houseNo: 0 }),
+      person({ id: '400000007', area: null, hoodNo: null, houseNo: null }),
+      person({ id: '400000008', area: 9, hoodNo: 1, houseNo: 5 }),
+    ],
+    employees: [],
+  })
+  it('lists the other residents of the same area, hood and house number', () =>
+    expect(getHousehold(run, 1)).toEqual({ complete: true, rids: [2] }))
+  it('is complete with no residents when living alone', () =>
+    expect(getHousehold(run, 8)).toEqual({ complete: true, rids: [] }))
+  it('is incomplete when the house number is 0 or missing', () => {
+    expect(getHousehold(run, 5)).toEqual({ complete: false })
+    expect(getHousehold(run, 7)).toEqual({ complete: false })
+  })
+  it('uses the partial household index', () => {
+    const plan = run('EXPLAIN QUERY PLAN SELECT rid FROM people WHERE area = ? AND hood_no = ? AND house_no = ? AND house_no > 0 AND rid <> ?', [7, 4, 112, 1])
+    expect(plan.map(r => r.detail).join(' ')).toContain('people_house')
+  })
+})

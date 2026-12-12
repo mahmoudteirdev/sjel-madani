@@ -1,0 +1,181 @@
+// سجل مدني · بناء الفهرس: سجلات المصدر ← ملف SQLite يقرؤه المتصفح.
+// المطابقة تستخدم normalize() نفسها التي يستخدمها البحث (src/search/search.ts).
+//
+// البحث بالاسم: كل رمز (مطبّع للذكية، خام للحرفية) يأخذ رقمًا في جدول vocab، ويُفهرس في FTS5
+// كرمز ASCII («s12» أو «r40»). هكذا تساوي المطابقةُ مقارنةَ الرموز في JS حرفيًا، دون أن يغيّر
+// مقسّم FTS5 أي رمز عربي.
+import type { DatabaseSync } from 'node:sqlite'
+import { normalize, rawTokens, tokens } from '../src/search/search.ts'
+
+export const SCHEMA_VERSION = 1
+
+export interface SourcePerson {
+  id: string
+  first: string | null
+  father: string | null
+  grand: string | null
+  family: string | null
+  mother: string | null
+  dob: string | null // YYYY-MM-DD
+  gov: number | null
+  area: number | null
+  hoodNo: number | null
+  houseNo: number | null
+  hood: string | null
+  nahia: number | null
+}
+
+export interface SourceEmployee {
+  eid: string | null
+  id: string | null
+  first: string | null
+  father: string | null
+  grand: string | null
+  family: string | null
+  dob: string | null
+  birthplace: string | null
+  gender: string | null
+  mother: string | null
+  marital: string | null
+  children: number | null
+  spouse: string | null
+  address: string | null
+  job: string | null
+  grade: string | null
+  start: string | null
+  workplace: string | null
+}
+
+export interface Source {
+  govs: [code: number, name: string][]
+  areas: [code: number, name: string][]
+  people: Iterable<SourcePerson>
+  employees: SourceEmployee[]
+}
+
+/** حالة ربط الموظف بالسجل المدني. «linked» فقط عند تطابق الهوية والاسم الأول المطبّع. */
+export type LinkStatus = 'linked' | 'no-id' | 'not-found' | 'name-mismatch'
+
+const SCHEMA = `
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
+CREATE TABLE govs(code INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE areas(code INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE people(
+  rid INTEGER PRIMARY KEY,   -- رقم داخلي يُستخدم في الواجهة بدل الهوية
+  id TEXT NOT NULL,          -- رقم الهوية (نص: بعضها يبدأ بصفر)
+  first TEXT, father TEXT, grand TEXT, family TEXT, mother TEXT,
+  dob TEXT, gov INTEGER, area INTEGER, hood_no INTEGER, house_no INTEGER, hood TEXT, nahia INTEGER,
+  emp INTEGER                -- employees.rid عند الربط
+);
+CREATE TABLE employees(
+  rid INTEGER PRIMARY KEY, eid TEXT, id TEXT,
+  first TEXT, father TEXT, grand TEXT, family TEXT, dob TEXT, birthplace TEXT, gender TEXT, mother TEXT,
+  marital TEXT, children INTEGER, spouse TEXT, address TEXT, job TEXT, grade TEXT, start TEXT, workplace TEXT,
+  person INTEGER,            -- people.rid عند الربط
+  link TEXT NOT NULL         -- LinkStatus
+);
+CREATE TABLE vocab(mode INTEGER NOT NULL, tok TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY(mode, tok)) WITHOUT ROWID;
+CREATE TABLE suggest_vocab(tok TEXT PRIMARY KEY, display TEXT NOT NULL, ord INTEGER NOT NULL) WITHOUT ROWID;
+CREATE VIRTUAL TABLE names USING fts5(t, content='', columnsize=0, detail=none, tokenize='ascii');
+`
+
+const INDEXES = `
+CREATE INDEX people_id ON people(id);
+CREATE INDEX people_house ON people(area, hood_no, house_no)
+  WHERE house_no > 0 AND area IS NOT NULL AND hood_no IS NOT NULL;
+CREATE INDEX suggest_vocab_len ON suggest_vocab(length(tok), ord);
+CREATE INDEX employees_eid ON employees(eid);
+CREATE INDEX employees_id ON employees(id);
+`
+
+const clean = (s: string | null | undefined): string | null => {
+  const t = String(s ?? '').trim().replace(/\s+/g, ' ')
+  return t || null
+}
+
+export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => void = () => {}): void {
+  db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;')
+  db.exec(SCHEMA)
+  db.exec('BEGIN')
+
+  const insGov = db.prepare('INSERT INTO govs VALUES (?, ?)')
+  for (const [code, name] of src.govs) insGov.run(code, clean(name))
+  const insArea = db.prepare('INSERT INTO areas VALUES (?, ?)')
+  for (const [code, name] of src.areas) insArea.run(code, clean(name))
+
+  // الموظفون حسب الهوية، لربطهم أثناء المرور على المواطنين.
+  const empByIdx = src.employees.map(() => ({ found: false, person: null as number | null }))
+  const empsById = new Map<string, number[]>()
+  src.employees.forEach((e, i) => {
+    const id = clean(e.id)
+    if (id) empsById.set(id, [...(empsById.get(id) ?? []), i])
+  })
+
+  const vocabIds = [new Map<string, number>(), new Map<string, number>()] // [ذكية، حرفية]
+  const tokId = (mode: 0 | 1, t: string) => {
+    const m = vocabIds[mode]
+    let v = m.get(t)
+    if (v === undefined) { v = m.size + 1; m.set(t, v) }
+    return (mode === 0 ? 's' : 'r') + v
+  }
+  // معجم «هل تقصد» بالترتيب نفسه الذي يبنيه buildVocab() في search.ts: أول ظهور يحدد الترتيب، وآخر كتابة تفوز.
+  const suggest = new Map<string, { display: string; ord: number }>()
+
+  const insPerson = db.prepare('INSERT INTO people VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  const insName = db.prepare('INSERT INTO names(rowid, t) VALUES (?, ?)')
+  let rid = 0
+  for (const p of src.people) {
+    rid++
+    const parts = [p.first, p.father, p.grand, p.family]
+    const terms = new Set<string>()
+    for (const x of parts) {
+      for (const t of tokens(x, true)) terms.add(tokId(0, t))
+      for (const t of tokens(x, false)) terms.add(tokId(1, t))
+      for (const w of rawTokens(x)) {
+        const k = normalize(w)
+        const prev = suggest.get(k)
+        suggest.set(k, { display: w, ord: prev?.ord ?? suggest.size })
+      }
+    }
+    if (terms.size) insName.run(rid, [...terms].join(' '))
+
+    let emp: number | null = null
+    const id = String(p.id).trim()
+    for (const i of empsById.get(id) ?? []) {
+      empByIdx[i].found = true
+      if (normalize(src.employees[i].first) === normalize(p.first) && empByIdx[i].person === null) {
+        empByIdx[i].person = rid
+        emp ??= i + 1
+      }
+    }
+    insPerson.run(rid, id, clean(p.first), clean(p.father), clean(p.grand), clean(p.family), clean(p.mother),
+      p.dob, p.gov, p.area, p.hoodNo, p.houseNo, clean(p.hood), p.nahia, emp)
+    if (rid % 250_000 === 0) log(`people: ${rid}`)
+  }
+  log(`people: ${rid}`)
+
+  const insEmp = db.prepare('INSERT INTO employees VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  src.employees.forEach((e, i) => {
+    const s = empByIdx[i]
+    const link: LinkStatus = !clean(e.id) ? 'no-id' : s.person !== null ? 'linked' : s.found ? 'name-mismatch' : 'not-found'
+    insEmp.run(i + 1, clean(e.eid), clean(e.id), clean(e.first), clean(e.father), clean(e.grand), clean(e.family),
+      e.dob, clean(e.birthplace), clean(e.gender), clean(e.mother), clean(e.marital), e.children, clean(e.spouse),
+      clean(e.address), clean(e.job), clean(e.grade), e.start, clean(e.workplace), s.person, link)
+  })
+
+  const insVocab = db.prepare('INSERT INTO vocab VALUES (?, ?, ?)')
+  vocabIds.forEach((m, mode) => { for (const [t, v] of m) insVocab.run(mode, t, v) })
+  const insSuggest = db.prepare('INSERT INTO suggest_vocab VALUES (?, ?, ?)')
+  for (const [t, { display, ord }] of suggest) insSuggest.run(t, display, ord)
+
+  const insMeta = db.prepare('INSERT INTO meta VALUES (?, ?)')
+  insMeta.run('schema_version', String(SCHEMA_VERSION))
+  insMeta.run('built_at', new Date().toISOString())
+  insMeta.run('people', String(rid))
+  insMeta.run('employees', String(src.employees.length))
+  db.exec('COMMIT')
+
+  log('indexes')
+  db.exec(INDEXES)
+  db.exec("INSERT INTO names(names) VALUES ('optimize'); ANALYZE;")
+}
