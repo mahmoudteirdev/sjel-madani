@@ -1,0 +1,233 @@
+/* Sjel Madani — generated from tokens.json */
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Arabic-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Arabic-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Arabic-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Latin-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Arabic-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("fonts/IBMPlexSansArabic-Latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-Latin-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-feature-settings: "tnum" 1;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Latin-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+:root, [data-theme="light"] {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-sunken: #eef2f6;
+  --surface-raised: #ffffff;
+  --surface-hover: #f0f3f7;
+  --surface-selected: #e7eef8;
+  --titlebar: #e8ecf2;
+  --overlay: rgba(10, 18, 32, 0.42);
+  --border: #e1e6ed;
+  --border-strong: #cbd3de;
+  --border-control: #7a879b;
+  --ink: #0f1b2d;
+  --ink-muted: #465468;
+  --ink-subtle: #5b687c;
+  --ink-disabled: #a3adbb;
+  --primary: #16365f;
+  --primary-hover: #0e2747;
+  --on-primary: #ffffff;
+  --primary-soft: #e6edf7;
+  --primary-text: #1d4a83;
+  --navy-deep: #0f2747;
+  --on-navy: #ffffff;
+  --on-navy-muted: #b9c7dc;
+  --accent: #0e7a62;
+  --accent-hover: #0a6552;
+  --on-accent: #ffffff;
+  --accent-soft: #e1f3ee;
+  --accent-text: #0a6853;
+  --success: #17803d;
+  --success-soft: #e4f4e9;
+  --success-text: #136a33;
+  --warning: #b45309;
+  --warning-soft: #fdf1de;
+  --warning-text: #8a3f0a;
+  --danger: #c42b2b;
+  --danger-soft: #fdecec;
+  --danger-text: #a82323;
+  --on-danger: #ffffff;
+  --info: #2563c9;
+  --info-soft: #e8f0fd;
+  --info-text: #1d4fa6;
+  --focus: #2f6fe0;
+  --highlight: #fde68a;
+  --shadow-xs: 0 1px 2px rgba(15, 27, 45, 0.06);
+  --shadow-sm: 0 1px 3px rgba(15, 27, 45, 0.08), 0 1px 2px rgba(15, 27, 45, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 27, 45, 0.12), 0 2px 6px rgba(15, 27, 45, 0.06);
+  --shadow-lg: 0 24px 56px rgba(15, 27, 45, 0.20), 0 4px 12px rgba(15, 27, 45, 0.08);
+}
+[data-theme="dark"] {
+  --bg: #0a0f1a;
+  --surface: #101827;
+  --surface-sunken: #0c1321;
+  --surface-raised: #172135;
+  --surface-hover: #18233a;
+  --surface-selected: #1b2b48;
+  --titlebar: #070c16;
+  --overlay: rgba(0, 0, 0, 0.62);
+  --border: #1f2b40;
+  --border-strong: #2c3b55;
+  --border-control: #5d6e8c;
+  --ink: #e7ecf3;
+  --ink-muted: #a9b5c7;
+  --ink-subtle: #8c99ae;
+  --ink-disabled: #4f5c73;
+  --primary: #8db4ea;
+  --primary-hover: #a8c6f0;
+  --on-primary: #0a1628;
+  --primary-soft: #17294a;
+  --primary-text: #a2c2ef;
+  --navy-deep: #0d1b31;
+  --on-navy: #e7ecf3;
+  --on-navy-muted: #9fb0c9;
+  --accent: #3cc9a6;
+  --accent-hover: #62d7b9;
+  --on-accent: #04261e;
+  --accent-soft: #0e2d28;
+  --accent-text: #63d8ba;
+  --success: #56cf86;
+  --success-soft: #10291b;
+  --success-text: #7fe0a5;
+  --warning: #f0a83a;
+  --warning-soft: #33240c;
+  --warning-text: #f6c06b;
+  --danger: #f07070;
+  --danger-soft: #3a1616;
+  --danger-text: #f8a0a0;
+  --on-danger: #2a0808;
+  --info: #6ea4f5;
+  --info-soft: #13254a;
+  --info-text: #a3c6fb;
+  --focus: #7aa9ff;
+  --highlight: #5b4a10;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+:root {
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+  --control-sm: 28px;
+  --control-md: 34px;
+  --control-lg: 44px;
+  --row-compact: 32px;
+  --row-default: 40px;
+  --titlebar-h: 36px;
+  --topbar-h: 56px;
+  --rail-w: 64px;
+  --sidebar-w: 232px;
+  --drawer-w: 480px;
+  --palette-w: 640px;
+  --z-sticky: 10;
+  --z-drawer: 40;
+  --z-overlay: 50;
+  --z-palette: 60;
+  --z-toast: 70;
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-latin: Inter, "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+.display { font-family: var(--font-sans); font-size: 32px; line-height: 44px; font-weight: 700; }
+.title-lg { font-family: var(--font-sans); font-size: 24px; line-height: 34px; font-weight: 700; }
+.title { font-family: var(--font-sans); font-size: 20px; line-height: 30px; font-weight: 600; }
+.heading { font-family: var(--font-sans); font-size: 16px; line-height: 26px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 24px; font-weight: 400; }
+.body-sm { font-family: var(--font-sans); font-size: 13px; line-height: 22px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 12px; line-height: 18px; font-weight: 500; }
+.caption { font-family: var(--font-sans); font-size: 11px; line-height: 16px; font-weight: 500; }
+.kpi { font-family: var(--font-latin); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; }
+.num { font-family: var(--font-latin); font-size: 13px; line-height: 20px; font-weight: 500; }
+.id { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 500; }
+.id-lg { font-family: var(--font-mono); font-size: 16px; line-height: 24px; font-weight: 600; }
+.date { font-family: var(--font-mono); font-size: 12px; line-height: 18px; font-weight: 400; }
+.body-en { font-family: var(--font-latin); font-size: 14px; line-height: 22px; font-weight: 400; }
+.label-en { font-family: var(--font-latin); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; }

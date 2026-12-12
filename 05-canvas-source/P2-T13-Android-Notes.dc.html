@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سجل مدني · ملاحظات أندرويد</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/sjel-madani/tokens.css">
+<link rel="stylesheet" href="ds/sjel-madani/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--primary-text)}a:hover{color:var(--primary-hover)}
+</style>
+</helmet>
+<div class="sm-root" dir="rtl" lang="ar" style="width: 1280px; height: 760px; overflow: hidden; position: relative; background: var(--bg); display: flex; flex-direction: column">
+<main style="flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3)"><h1 class="title-lg" style="margin: 0">ملاحظات أندرويد</h1><span class="body-sm" style="color: var(--ink-muted)">كيف تُنفَّذ شاشات الجوال بـ Kotlin وJetpack Compose</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start"><section class="sm-panel" style="flex: 1 1 460px; padding: var(--space-5); gap: var(--space-3)"><h2 class="heading" style="margin: 0">القواعد</h2><ul class="body-sm" style="margin: 0; padding-inline-start: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2)"><li>حواف كاملة (edge-to-edge): المحتوى يمتد خلف شريط الحالة وشريط التنقل، مع حشوات النظام (WindowInsets) على الشريط العلوي والسفلي.</li><li>الرجوع بإيماءة النظام أو زر الرجوع يغلق بطاقة الشخص ثم النتائج، بنفس ترتيب سهم الرجوع في الشاشة.</li><li>أهداف اللمس <span class="num">48dp</span> (معيار أندرويد) بدل <span class="num">44px</span>.</li><li>الاتجاه: LayoutDirection.Rtl على مستوى التطبيق؛ الأيقونات الاتجاهية تنعكس تلقائيًا (AutoMirrored).</li><li>الخط: IBM Plex Sans Arabic مدمج في التطبيق (res/font)، لا خط النظام، حتى يطابق الويب.</li><li>الألوان: من tokens.json إلى lightColorScheme وdarkColorScheme؛ لا ألوان Material You الديناميكية، لأن الهوية رسمية وثابتة.</li><li>الكاميرا والصوت: CameraX مع ML Kit لقراءة الأرقام على الجهاز، وSpeechRecognizer بلغة ar مع EXTRA_PREFER_OFFLINE.</li><li>الفهرس: SQLite مشفّر (SQLCipher) مع FTS5، والمفتاح في Android Keystore ومربوط بالبصمة.</li></ul></section>
+<section class="sm-panel" style="flex: 1 1 460px; padding: var(--space-5); gap: var(--space-3)"><h2 class="heading" style="margin: 0">المكوّن ومقابله في Compose</h2><div class="sm-tablewrap"><table class="sm-table sm-table--compact"><thead><tr><th scope="col">في التصميم</th><th scope="col">في Compose</th></tr></thead><tbody><tr><td>الشريط العلوي (sm-phone__bar)</td><td><span class="sm-mono" style="font-size: 12px">TopAppBar · CenterAligned=false</span></td></tr><tr><td>الشريط السفلي (جديد)</td><td><span class="sm-mono" style="font-size: 12px">NavigationBar + NavigationBarItem</span></td></tr><tr><td>شريط البحث (sm-search)</td><td><span class="sm-mono" style="font-size: 12px">SearchBar / OutlinedTextField مخصص</span></td></tr><tr><td>بطاقة النتيجة (sm-rcard)</td><td><span class="sm-mono" style="font-size: 12px">ElevatedCard داخل LazyColumn</span></td></tr><tr><td>شارة المطابقة (sm-norm)</td><td><span class="sm-mono" style="font-size: 12px">FilterChip</span></td></tr><tr><td>الإشعار (sm-toast)</td><td><span class="sm-mono" style="font-size: 12px">Snackbar</span></td></tr><tr><td>بطاقة الشخص</td><td><span class="sm-mono" style="font-size: 12px">شاشة كاملة في NavHost، لا BottomSheet</span></td></tr><tr><td>تبويبات البطاقة (sm-tabs)</td><td><span class="sm-mono" style="font-size: 12px">PrimaryTabRow</span></td></tr><tr><td>نافذة التصدير</td><td><span class="sm-mono" style="font-size: 12px">AlertDialog</span></td></tr><tr><td>هيكل التحميل (sm-skel)</td><td><span class="sm-mono" style="font-size: 12px">Modifier.shimmer مخصص</span></td></tr></tbody></table></div></section></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

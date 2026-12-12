@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مخطط: بطاقة الشخص (جوال)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#333}a:hover{color:#000}
+</style>
+</helmet>
+<div dir="rtl" lang="ar" style="width: 390px; height: 844px; overflow: hidden; position: relative; box-sizing: border-box; background: #ffffff; color: #333333; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; font-size: 14px; line-height: 22px; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #bdbdbd"><a href="Step4-WF-Mobile-Results.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; box-sizing: border-box; border: 1px solid #bdbdbd; border-radius: 6px; background: #ffffff; display: flex; align-items: center; justify-content: center; text-decoration: none">→</a><h1 style="margin: 0; font-size: 18px; line-height: 28px">بطاقة الشخص</h1></header><main style="flex: 1; min-height: 0; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 16px"><div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 20px; line-height: 30px; font-weight: 700">[الاسم الرباعي]</span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #bdbdbd; border-radius: 8px"><span style="font-family: ui-monospace, monospace; direction: ltr; unicode-bidi: isolate">000 000 000</span><button type="button" onClick="{{ copy }}" style="margin-inline-start: auto; min-height: 44px; padding: 0 16px; border: 1px solid #333333; border-radius: 6px; background: #ffffff; font: inherit">نسخ</button></div></div>
+<div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">اسم الأب</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">اسم الجد</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">العائلة</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">اسم الأم</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">تاريخ الميلاد</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">المحافظة</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">الحي</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div><div style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid #eeeeee"><span style="font-size: 13px; color: #555555">رقم المنزل</span><span aria-hidden="true" style="display: block; width: 40%; height: 8px; background: #e0e0e0; border-radius: 3px"></span></div></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px; border: 1.5px dashed #333333; border-radius: 8px; min-height: 48px; box-sizing: border-box"><span style="font-weight: 600">مرتبط بسجل موظف</span><a href="#" style="margin-inline-start: auto">فتح</a></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px"><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #333333; border-radius: 6px; background: #ffffff; color: #333333; font: inherit; ">أفراد المنزل</button><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #333333; border-radius: 6px; background: #333333; color: #ffffff; font: inherit; ">طباعة</button></div></main><sc-if value="{{ copied }}" hint-placeholder-val="{{ false }}"><div role="status" style="position: absolute; inset-inline: 16px; bottom: 24px; padding: 12px 16px; border-radius: 8px; background: #333333; color: #ffffff; text-align: center">تم نسخ رقم الهوية</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const copied = !!(this.state && this.state.copied);
+return { copied: copied, copy: () => { this.setState({ copied: true }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ copied: false }), 1800); } };
+}
+componentWillUnmount() { clearTimeout(this._t); }
+}
+</script>
+</body>
+</html>

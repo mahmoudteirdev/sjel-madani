@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الخطوة 10: خطة الاختبار</title>
+<link rel="stylesheet" href="../02-design-system/tokens.css">
+<link rel="stylesheet" href="../02-design-system/components/bundle.css">
+</head>
+<body>
+
+
+<style>
+body{margin:0}
+a{color:var(--primary-text)}a:hover{color:var(--primary-hover)}
+</style>
+
+<div class="sm-root" dir="rtl" lang="ar" style="width: 1280px; height: 1080px; overflow: hidden; background: var(--bg); padding: var(--space-12) var(--space-16); display: flex; flex-direction: column; gap: var(--space-8)">
+<header style="display: flex; flex-direction: column; gap: var(--space-1)"><span class="label" style="color: var(--ink-subtle)">الخطوة <span class="sm-num">10</span> · الاختبار والإصلاح</span><h1 class="title-lg" style="margin: 0">خطة اختبار المستخدمين</h1><p class="body-sm" style="margin: 0; color: var(--ink-muted)">جلسات قصيرة على النموذج التفاعلي مع أشخاص من الفئات الثلاث، قبل الإطلاق.</p></header><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4)">
+<div class="sm-panel" style="padding: var(--space-4); gap: var(--space-2)"><span class="label" style="color: var(--ink-muted)">المشاركون</span><span class="body-sm"><span class="sm-num">5</span> إلى <span class="sm-num">6</span>: موظفا شباك، موظفا شؤون موظفين، باحث أو اثنان ميدانيان.</span></div>
+<div class="sm-panel" style="padding: var(--space-4); gap: var(--space-2)"><span class="label" style="color: var(--ink-muted)">الطريقة</span><span class="body-sm">جلسة فردية <span class="sm-num">30</span> دقيقة، التفكير بصوت عالٍ، على نموذج الخطوة 9 (ويب وجوال). لا نشرح الواجهة قبل المهام.</span></div>
+<div class="sm-panel" style="padding: var(--space-4); gap: var(--space-2)"><span class="label" style="color: var(--ink-muted)">ما نقيسه</span><span class="body-sm">نجاح المهمة، الزمن، الأخطاء، ومكان التردد. مرتبطة بمؤشرات الخطوة 1: إتمام البحث، زمن الوصول، البحث بلا نتائج.</span></div>
+</div><section class="sm-panel" style="padding: var(--space-5) var(--space-6); gap: var(--space-4)"><div style="display: flex; align-items: baseline; gap: var(--space-3)"><h2 class="heading" style="margin: 0">المهام</h2></div><div class="sm-tablewrap"><table class="sm-table"><thead><tr><th scope="col">#</th><th scope="col">المهمة</th><th scope="col">المشارك</th><th scope="col">النجاح يعني</th><th scope="col">الهدف</th></tr></thead><tbody><tr><td class="sm-col-num" style="width: 40px">1</td><td style="white-space: normal; font-weight: 500">ابحث عن «عائشة أبو سمرة» مكتوبة «عايشه ابو سمره» وافتح سجلها.</td><td style="white-space: normal">سمر · موظفة الشباك</td><td style="white-space: normal">تفتح السجل الصحيح دون مساعدة</td><td class="num">أقل من 30 ث</td></tr><tr><td class="sm-col-num" style="width: 40px">2</td><td style="white-space: normal; font-weight: 500">ابحث برقم الهوية 401237958 وانسخه.</td><td style="white-space: normal">سمر · موظفة الشباك</td><td style="white-space: normal">تنسخ الرقم وترى تأكيد النسخ</td><td class="num">أقل من 15 ث</td></tr><tr><td class="sm-col-num" style="width: 40px">3</td><td style="white-space: normal; font-weight: 500">تأكد هل «سجى ناجي ابو طير» موظفة، وأين تعمل.</td><td style="white-space: normal">خالد · شؤون الموظفين</td><td style="white-space: normal">يجد شارة الربط ويقرأ جهة العمل</td><td class="num">أقل من 45 ث</td></tr><tr><td class="sm-col-num" style="width: 40px">4</td><td style="white-space: normal; font-weight: 500">ابحث عن «سجى نادي ابو طير». ماذا تفعل الآن؟</td><td style="white-space: normal">الجميع</td><td style="white-space: normal">يستخدم «هل تقصد» أو يعدّل البحث</td><td class="num">أقل من 30 ث</td></tr><tr><td class="sm-col-num" style="width: 40px">5</td><td style="white-space: normal; font-weight: 500">على الجوال: حدّث الفهرس، ثم اعرض سكان منزل الشخص.</td><td style="white-space: normal">رامي · باحث ميداني</td><td style="white-space: normal">يكمل التحديث ويجد تبويب سكان المنزل</td><td class="num">أقل من 60 ث</td></tr></tbody></table></div></section><section class="sm-panel" style="padding: var(--space-5) var(--space-6); gap: var(--space-4)"><div style="display: flex; align-items: baseline; gap: var(--space-3)"><h2 class="heading" style="margin: 0">الجلسة</h2></div><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6)"><div style="display: flex; flex-direction: column; gap: var(--space-2)"><h3 class="heading" style="margin: 0">نص الجلسة</h3><ol class="body-sm" style="margin: 0; padding-inline-start: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1)">
+<li>التمهيد: «نختبر الأداة لا أنت. قل ما تفكر فيه بصوت عالٍ».</li>
+<li>سؤال افتتاحي: «كيف تبحث عن شخص اليوم؟ ما الذي يعطلك؟»</li>
+<li>المهام الخمس بالترتيب، دون تلميحات. إن توقف المشارك دقيقة، ننتقل.</li>
+<li>بعد كل مهمة: «من 1 إلى 5، كم كانت سهلة؟»</li>
+<li>الختام: «ما أكثر شيء أربكك؟ ما الذي تريد إضافته؟»</li>
+</ol></div><div style="display: flex; flex-direction: column; gap: var(--space-2)"><h3 class="heading" style="margin: 0">مقياس الخطورة</h3><div style="display: flex; flex-direction: column; gap: var(--space-2)" class="body-sm">
+<div style="display: flex; gap: var(--space-2); align-items: baseline"><span class="sm-badge sm-badge--danger">عالية</span><span>تمنع إكمال المهمة أو تعطي نتيجة خاطئة. تُصلح قبل الإطلاق.</span></div>
+<div style="display: flex; gap: var(--space-2); align-items: baseline"><span class="sm-badge sm-badge--warning">متوسطة</span><span>تبطئ المستخدم أو تحتاج مساعدة. تُصلح في الإصدار الأول.</span></div>
+<div style="display: flex; gap: var(--space-2); align-items: baseline"><span class="sm-badge sm-badge--info">منخفضة</span><span>إزعاج بسيط. تُجدول لاحقًا.</span></div></div></div></div></section><section class="sm-panel" style="padding: var(--space-5) var(--space-6); gap: var(--space-4)"><div style="display: flex; align-items: baseline; gap: var(--space-3)"><h2 class="heading" style="margin: 0">سجل الملاحظات</h2><span class="caption" style="color: var(--ink-subtle)">يُملأ أثناء الجلسات، ثم تُنقل المشكلات إلى القائمة</span></div><div class="sm-tablewrap"><table class="sm-table"><thead><tr><th scope="col">المشارك</th><th scope="col">المهمة</th><th scope="col">أنجزها؟</th><th scope="col">الزمن</th><th scope="col">أين تردد أو أخطأ</th><th scope="col">الخطورة</th></tr></thead><tbody><tr><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td></tr><tr><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td></tr><tr><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td></tr><tr><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td></tr><tr><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td><td style="height: 36px"></td></tr></tbody></table></div></section>
+</div>
+
+
+</body>
+</html>
