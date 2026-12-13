@@ -8,10 +8,18 @@ import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
 import { addRecent, clearRecent, loadRecent } from './ui/recent.ts'
 import { applyTheme, initialTheme } from './ui/theme.ts'
+import { toast } from './ui/toast.ts'
+import { Toasts } from './ui/Toasts.tsx'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
 
 type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number }
 type View = { screen: 'home' } | ResultsView
+
+// Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
+// loads is skipped: it reads the index from disk cold and is slow for that reason alone.
+const SLOW_MS = 300
+const SLOW_KEY = 'sjel.slowWarned'
+let finds = 0
 
 function App() {
   const [view, setView] = useState<View>({ screen: 'home' })
@@ -65,6 +73,13 @@ function App() {
 
   const onResult = useCallback((r: FindResponse, query: string, mode: boolean, firstView: boolean) => {
     setLastMs(r.ms)
+    if (++finds > 1 && r.ms > SLOW_MS && !sessionStorage.getItem(SLOW_KEY)) {
+      sessionStorage.setItem(SLOW_KEY, '1')
+      toast({
+        kind: 'warning', title: 'البحث أبطأ من المعتاد',
+        text: <>استغرق الاستعلام <span className="sm-num">{Math.round(r.ms)} ms</span>. إعادة استيراد الفهرس من لوحة «الفهرس المحلي» قد تعيد السرعة.</>,
+      })
+    }
     if (r.error || !firstView) return
     setRecent(addRecent({ q: query, smart: mode, kind: isIdQuery(query) ? 'id' : 'name', total: r.total, at: Date.now() }))
   }, [])
@@ -129,6 +144,7 @@ function App() {
           onHome={() => go({ screen: 'home' })}
         />
       )}
+      <Toasts />
     </div>
   )
 }

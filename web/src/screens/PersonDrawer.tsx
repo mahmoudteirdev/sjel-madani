@@ -1,12 +1,14 @@
 // درج بطاقة الشخص (الويب): الشريط، الرأس، الربط الوظيفي، ثلاثة تبويبات، والتذييل.
 // النسخ والطباعة ليسا هنا بعد: النسخ في الخطوة 4d، والطباعة في المرحلة 2 (لها قواعدها).
-import { Briefcase, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Home, IdCard, MapPin, X } from 'lucide-react'
+import { Briefcase, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Home, IdCard, MapPin, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
 import type { HouseholdPage, PersonRow } from '../db/protocol.ts'
 import { formatId } from '../search/search.ts'
 import { age, count } from '../ui/format.ts'
+import { CopyButton } from '../ui/CopyId.tsx'
+import { copyId } from '../ui/toast.ts'
 import { Missing } from '../ui/Missing.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -92,7 +94,7 @@ function Card({ person }: { person: PersonRow }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
             <h2 ref={nameRef} tabIndex={-1} className="sm-drawer__name" style={{ outline: 'none' }}>{name || <Missing />}</h2>
             <div className="sm-idline">
-              <span className="sm-idchip" style={{ paddingInline: 10 }}><span className="sm-mono">{formatId(person.id)}</span></span>
+              <span className="sm-idchip"><span className="sm-mono">{formatId(person.id)}</span><CopyButton id={person.id} /></span>
               {person.dob && (
                 <span className="sm-badge"><Calendar size={12} {...ic} /><span className="sm-mono sm-ltr">{person.dob}</span>{years && <> · {years}</>}</span>
               )}
@@ -164,6 +166,9 @@ function Card({ person }: { person: PersonRow }) {
       </div>
 
       <div className="sm-drawer__foot">
+        <button type="button" className="sm-btn sm-btn--primary" onClick={e => copyId(person.id, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'))}>
+          <Copy size={16} {...ic} />نسخ الهوية
+        </button>
         <button type="button" className="sm-btn" onClick={() => { setTab('household'); tabRefs.current[2]?.focus() }}>
           <Home size={16} {...ic} />سكان المنزل
         </button>

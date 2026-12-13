@@ -7,6 +7,7 @@ import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
 import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
 import { formatId, highlightParts, isIdQuery, queryParts } from '../search/search.ts'
 import { count, resultNoun, results } from '../ui/format.ts'
+import { CopyButton } from '../ui/CopyId.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
 import { PersonDrawer } from './PersonDrawer.tsx'
@@ -237,7 +238,7 @@ function Row({ row, query, smart, selected, onOpen, buttonRef }: {
   return (
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
     <tr aria-selected={selected || undefined} onClick={onOpen}>
-      <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span></span></td>
+      <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span></td>
       <td>
         <button ref={buttonRef} type="button" className="row-open" aria-expanded={selected}>
           {full ? (
@@ -304,18 +305,29 @@ function NoResults({ query, smart, suggestion, onSearch, onSmart }: {
   onSearch: (q: string, smart: boolean) => void; onSmart: () => void
 }) {
   const id = isIdQuery(query)
+  // Strict mode found nothing: show how many smart matching would find before the user switches.
+  const offerSmart = !suggestion && !smart && !id
+  const [smartTotal, setSmartTotal] = useState<number | null>(null)
+  useEffect(() => {
+    if (!offerSmart) return
+    let live = true
+    db.find(query, { smart: true }).then(r => { if (live) setSmartTotal(r.total) }, () => {})
+    return () => { live = false }
+  }, [offerSmart, query])
   return (
     <Empty
       icon={<SearchX size={22} {...ic} />}
       title={<>لا توجد نتائج لـ «{query}»</>}
-      text={suggestion || (!smart && !id) ? undefined : id
+      text={suggestion || (offerSmart && smartTotal !== 0) ? undefined : id
         ? 'تحقق من أرقام الهوية، أو اكتب أول خمسة أرقام فقط.'
         : 'جرّب حذف اسم الجد، أو ابحث بالاسم والعائلة فقط.'}
     >
       {suggestion ? (
         <button type="button" className="sm-btn sm-btn--primary" onClick={() => onSearch(suggestion, smart)}>هل تقصد «{suggestion}»؟</button>
-      ) : !smart && !id ? (
-        <button type="button" className="sm-btn sm-btn--primary" onClick={onSmart}>تفعيل المطابقة الذكية</button>
+      ) : offerSmart && smartTotal !== 0 ? (
+        <button type="button" className="sm-btn sm-btn--primary" onClick={onSmart}>
+          تفعيل المطابقة الذكية{smartTotal !== null && <> · {results(smartTotal)}</>}
+        </button>
       ) : null}
     </Empty>
   )
