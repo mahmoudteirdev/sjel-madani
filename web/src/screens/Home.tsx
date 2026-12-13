@@ -32,7 +32,7 @@ const problemOf = (s: Status | null) => (s && !s.ready ? s.problem : undefined)
 export function Home(p: Props) {
   const ready = p.status?.ready === true
   return (
-    <main style={{ flex: 1, width: '100%', maxWidth: 1200, margin: '0 auto', boxSizing: 'border-box', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1200, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <section className="sm-hero" style={{ padding: 'var(--space-10) clamp(20px, 4vw, 40px)' }}>
         <h1 className="sm-hero__title">ابحث في السجل المدني</h1>
         <p className="sm-hero__sub">

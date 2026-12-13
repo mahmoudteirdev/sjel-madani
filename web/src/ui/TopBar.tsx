@@ -1,4 +1,5 @@
-import { Moon, Sun } from 'lucide-react'
+import { Briefcase, ChevronRight, Ellipsis, LayoutDashboard, Moon, Sun, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
 import type { Theme } from './theme.ts'
@@ -17,18 +18,27 @@ interface Props {
 // الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
 const LATER = ['الموظفون', 'التصدير', 'الإدارة', 'الإعدادات']
 
+const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
+  : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
+
 export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleTheme }: Props) {
-  const link = (s: Screen, label: string) => (
+  const link = (s: Screen, label: string, icon?: ReactNode) => (
     <a
       href="/"
       aria-current={screen === s ? 'page' : undefined}
       onClick={e => { e.preventDefault(); onNavigate(s) }}
     >
-      {label}
+      {icon}{label}
     </a>
   )
+  const themeButton = (
+    <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="تبديل المظهر" onClick={onToggleTheme}>
+      {theme === 'dark' ? <Sun size={18} strokeWidth={1.75} aria-hidden /> : <Moon size={18} strokeWidth={1.75} aria-hidden />}
+    </button>
+  )
   return (
-    <header className="sm-webbar" style={{ flexWrap: 'wrap', height: 'auto', minHeight: 'var(--topbar-h)', rowGap: 'var(--space-2)', paddingBlock: 'var(--space-2)' }}>
+    <>
+    <header className="sm-webbar app-webbar" style={{ flexWrap: 'wrap', height: 'auto', minHeight: 'var(--topbar-h)', rowGap: 'var(--space-2)', paddingBlock: 'var(--space-2)' }}>
       <div className="sm-nav__brand" style={{ padding: 0 }}>
         <span className="sm-mark" aria-hidden="true">س</span>
         <span className="sm-wordmark"><b>سجل مدني</b><span>Sjel Madani</span></span>
@@ -48,12 +58,42 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         </span>
       ) : (
         <span className="sm-status sm-status--danger"><span className="sm-status__dot" />{
-          status.problem === 'locked' ? 'مفتوح في تبويب آخر' : status.problem === 'unsupported' ? 'التخزين غير مدعوم'
-            : status.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس'}</span>
+problemText(status)}</span>
       )}
-      <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="تبديل المظهر" onClick={onToggleTheme}>
-        {theme === 'dark' ? <Sun size={18} strokeWidth={1.75} aria-hidden /> : <Moon size={18} strokeWidth={1.75} aria-hidden />}
-      </button>
+      {themeButton}
     </header>
+
+    {/* Phone (≤640px, spec step 8): a short bar on top and the main navigation at the bottom. */}
+    <header className="sm-phone__bar phone-bar">
+      {screen === 'home' ? (
+        <>
+          <span className="sm-mark" aria-hidden="true" style={{ width: 28, height: 28, fontSize: 14 }}>س</span>
+          <b className="phone-bar__title">سجل مدني</b>
+        </>
+      ) : (
+        <>
+          <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
+            <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
+          </button>
+          <b className="phone-bar__title">المواطنون</b>
+        </>
+      )}
+      <span style={{ flex: 1 }} />
+      {status === null ? (
+        <span className="sm-status" style={{ fontSize: 11 }}><span className="sm-status__dot" />جارٍ الفتح</span>
+      ) : status.ready ? (
+        <span className="sm-status" style={{ fontSize: 11 }} title="الفهرس المحلي جاهز للبحث دون اتصال"><span className="sm-status__dot" />دون اتصال</span>
+      ) : (
+        <span className="sm-status sm-status--danger" style={{ fontSize: 11 }}><span className="sm-status__dot" />{problemText(status)}</span>
+      )}
+      {themeButton}
+    </header>
+    <nav className="phone-nav" aria-label="التنقل السفلي">
+      {link('home', 'الرئيسية', <LayoutDashboard size={20} strokeWidth={1.75} aria-hidden />)}
+      {link('results', 'المواطنون', <Users size={20} strokeWidth={1.75} aria-hidden />)}
+      <a aria-disabled="true"><Briefcase size={20} strokeWidth={1.75} aria-hidden />الموظفون</a>
+      <a aria-disabled="true"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
+    </nav>
+    </>
   )
 }

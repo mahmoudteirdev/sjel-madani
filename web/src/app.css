@@ -45,3 +45,44 @@ body { margin: 0; min-height: 100vh; }
 @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
 /* The name cell's button: looks like text, reachable by Tab. */
 .row-open { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; max-width: 100%; }
+
+/* Phone result cards (≤640px). The list sits directly on the page, without the table's frame. */
+.results-cards { list-style: none; margin: 0; padding: 0; }
+.results-card { cursor: pointer; }
+.results-card:hover { border-color: var(--border-strong); }
+.results-card[aria-current="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.results-card .sm-idcell { align-self: flex-start; }
+.results-card .cell-clip { max-width: none; white-space: normal; }
+@media (max-width: 640px) {
+  .results-split__main.sm-tablewrap { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  .results-split__main .sm-toolbar { padding-inline: 0; background: transparent; border: 0; }
+}
+
+/* Page padding (was inline on each screen), smaller on phones. */
+.app-page { padding: var(--space-6); }
+
+/* Phone shell (≤640px, step 8 mobile design): short top bar and a bottom navigation bar
+   replace the web bar. Unbuilt destinations stay visible but disabled, as on the web bar. */
+.phone-bar, .phone-nav { display: none; }
+.phone-bar__title { font-size: 16px; line-height: 24px; }
+.phone-nav a {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; text-decoration: none; font-size: 11px; line-height: 16px; color: var(--ink-muted);
+}
+.phone-nav a[aria-current="page"] { color: var(--primary-text); font-weight: 600; }
+.phone-nav a[aria-current="page"]::before {
+  content: ""; position: absolute; top: 0; inset-inline: 20px; height: 3px; border-radius: 0 0 3px 3px; background: var(--primary);
+}
+.phone-nav a[aria-disabled="true"] { color: var(--ink-disabled); cursor: not-allowed; }
+@media (max-width: 640px) {
+  .app-webbar { display: none; }
+  .phone-bar { display: flex; position: sticky; top: 0; z-index: var(--z-sticky); height: 56px; padding-inline: var(--space-4); }
+  .phone-nav {
+    display: flex; position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-sticky);
+    background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app-page { padding: var(--space-4); padding-bottom: calc(56px + var(--space-4) + env(safe-area-inset-bottom)); }
+  .sm-toast-stack { bottom: calc(56px + var(--space-4) + env(safe-area-inset-bottom)); inset-inline: var(--space-4); }
+  .sm-toast { min-width: 0; max-width: none; }
+  .results-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

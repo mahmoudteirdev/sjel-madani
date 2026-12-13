@@ -1,7 +1,7 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
 import { BadgeCheck, ChevronLeft, ChevronRight, CircleAlert, Search, SearchX, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
 import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
@@ -17,6 +17,15 @@ const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 /** تصفية بمحافظة: gov null = غير مسجّلة. */
 export interface GovFilter { gov: number | null }
 export type Density = 'compact' | 'comfortable'
+
+// 640px and below: the table becomes a list of cards (spec, section 4).
+const PHONE = '(max-width: 640px)'
+const onPhoneChange = (l: () => void) => {
+  const m = matchMedia(PHONE)
+  m.addEventListener('change', l)
+  return () => m.removeEventListener('change', l)
+}
+const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches)
 
 interface Props {
   status: Status | null
@@ -51,6 +60,7 @@ export function Results(p: Props) {
   // الشخص المفتوح في الدرج: موضعه في الصفحة الحالية. يُغلق تلقائيًا عند تغيّر الصفحة أو التصفية.
   const [sel, setSel] = useState<{ key: string; index: number } | null>(null)
   const rowButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const phone = usePhone()
   const { onResult } = p
 
   useEffect(() => {
@@ -79,7 +89,7 @@ export function Results(p: Props) {
   const open = res && sel?.key === key && sel.index < res.people.length ? sel.index : null
   const select = (i: number) => {
     setSel({ key, index: i })
-    rowButtons.current[i]?.closest('tr')?.scrollIntoView({ block: 'nearest' })
+    rowButtons.current[i]?.closest('tr, li')?.scrollIntoView({ block: 'nearest' })
   }
   // عند الإغلاق يعود التركيز إلى زر الصف نفسه (المواصفات، القسم 10).
   const close = () => {
@@ -94,8 +104,8 @@ export function Results(p: Props) {
   }
 
   return (
-    <main style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)' }}>
+    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      <div className="results-head" style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>سجل المواطنين</h1>
         <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>نتائج البحث</span>
       </div>
@@ -169,11 +179,31 @@ export function Results(p: Props) {
                 ) : <span className="sm-skel" style={{ width: 120 }} />}
               </span>
               <span style={{ flex: 1 }} />
-              <div className="sm-seg" role="group" aria-label="الكثافة">
-                <button type="button" aria-pressed={p.density === 'compact'} onClick={() => p.onDensity('compact')}>مضغوط</button>
-                <button type="button" aria-pressed={p.density === 'comfortable'} onClick={() => p.onDensity('comfortable')}>مريح</button>
-              </div>
+              {!phone && (
+                <div className="sm-seg" role="group" aria-label="الكثافة">
+                  <button type="button" aria-pressed={p.density === 'compact'} onClick={() => p.onDensity('compact')}>مضغوط</button>
+                  <button type="button" aria-pressed={p.density === 'comfortable'} onClick={() => p.onDensity('comfortable')}>مريح</button>
+                </div>
+              )}
             </div>
+            {phone ? (
+              <ul className="sm-cards results-cards" aria-busy={!res}>
+                {res
+                  ? res.people.map((row, i) => (
+                    <Card
+                      key={row.rid} row={row} query={query} smart={smart} selected={open === i}
+                      onOpen={() => setSel({ key, index: i })} buttonRef={el => { rowButtons.current[i] = el }}
+                    />
+                  ))
+                  : Array.from({ length: 5 }, (_, i) => (
+                    <li key={i} className="sm-rcard" aria-hidden="true">
+                      <span className="sm-skel" style={{ width: 200 }} />
+                      <span className="sm-skel" style={{ width: 90 }} />
+                      <span className="sm-skel" style={{ width: 240 }} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (
             <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
               <table className={`sm-table${p.density === 'compact' ? ' sm-table--compact' : ''}`} aria-busy={!res}>
                 <thead>
@@ -203,6 +233,7 @@ export function Results(p: Props) {
                 </tbody>
               </table>
             </div>
+            )}
             {res && <Pager total={res.total} page={page} onPage={goPage} />}
           </>
         )}
@@ -226,36 +257,66 @@ export function Results(p: Props) {
   )
 }
 
-function Row({ row, query, smart, selected, onOpen, buttonRef }: {
+type ItemProps = {
   row: PersonRow; query: string; smart: boolean; selected: boolean
   onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
-}) {
+}
+
+/** The four-part name with the matched parts highlighted, inside the button that opens the drawer. */
+function OpenName({ row, query, smart, selected, buttonRef }: Omit<ItemProps, 'onOpen'>) {
   const hl = highlightParts(row, query, smart)
   const parts = [row.first, row.father, row.grand, row.family]
   const full = parts.filter(Boolean).join(' ')
   const part = (i: number) => (hl[i] ? <mark className="sm-hl">{parts[i]}</mark> : parts[i])
   const rest = [1, 2, 3].filter(i => parts[i])
   return (
+    <button ref={buttonRef} type="button" className="row-open" aria-expanded={selected}>
+      {full ? (
+        <span className="cell-clip" title={full}>
+          {row.first && <span className="sm-name">{part(0)}</span>}
+          {row.first && rest.length > 0 && ' '}
+          {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
+        </span>
+      ) : <Missing />}
+    </button>
+  )
+}
+
+const employee = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
+
+function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+  return (
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
     <tr aria-selected={selected || undefined} onClick={onOpen}>
       <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span></td>
-      <td>
-        <button ref={buttonRef} type="button" className="row-open" aria-expanded={selected}>
-          {full ? (
-            <span className="cell-clip" title={full}>
-              {row.first && <span className="sm-name">{part(0)}</span>}
-              {row.first && rest.length > 0 && ' '}
-              {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
-            </span>
-          ) : <Missing />}
-        </button>
-      </td>
+      <td><OpenName row={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
       <td>{row.mother ?? <Missing />}</td>
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
       <td>{row.gov ?? <Missing />}</td>
       <td>{row.area ?? <Missing />}</td>
-      <td>{row.eid && <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>}</td>
+      <td>{row.eid && employee}</td>
     </tr>
+  )
+}
+
+/** Phone layout of one result, as in the step 8 design, plus a copy button next to the ID. */
+function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+  const place = [row.gov, row.area].filter(Boolean).join(' · ')
+  return (
+    <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={onOpen}>
+      <div className="sm-rcard__top">
+        <div className="sm-li__main">
+          <OpenName row={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
+          <span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span>
+        </div>
+        {row.eid && employee}
+      </div>
+      <div className="sm-rcard__meta">
+        <span>الأم: {row.mother ?? <Missing />}</span>
+        <span className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <>الميلاد: <Missing /></>}</span>
+        <span>{place || <>المكان: <Missing /></>}</span>
+      </div>
+    </li>
   )
 }
 
