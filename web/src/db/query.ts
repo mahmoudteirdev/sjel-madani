@@ -222,3 +222,84 @@ export function householdPage(run: RunSql, rid: number, offset = 0, limit = HOUS
   if (!h.complete) return h
   return { complete: true, total: h.rids.length, people: getPeople(run, h.rids.slice(offset, offset + limit)) }
 }
+
+// ── Employees directory (Phase 2, task 3) ─────────────────────────────────────
+// 13,873 rows: the worker loads them once with their name tokens normalized, then filters in memory
+// with the same matching rules as citizens.
+
+/** How an employee is linked to the civil registry. Only «linked» when the ID and normalized first name match. */
+export type LinkStatus = 'linked' | 'no-id' | 'not-found' | 'name-mismatch'
+
+export interface EmployeeRow {
+  rid: number
+  eid: string | null
+  id: string | null
+  first: string | null; father: string | null; grand: string | null; family: string | null
+  job: string | null; grade: string | null; workplace: string | null; start: string | null
+  link: LinkStatus
+}
+
+export interface EmployeeIndex {
+  rows: EmployeeRow[]
+  /** All name tokens of each row, for [strict, smart] matching. */
+  toks: [Set<string>[], Set<string>[]]
+}
+
+export function loadEmployees(run: RunSql): EmployeeIndex {
+  const rows = run(`SELECT rid, eid, id, first, father, grand, family, job, grade, workplace, start, link FROM employees`) as unknown as EmployeeRow[]
+  const key = (r: EmployeeRow) => [r.first, r.father, r.grand, r.family].map(x => normalize(x)).join('\u0001')
+  const keys = new Map(rows.map(r => [r, key(r)]))
+  rows.sort((a, b) => (keys.get(a)! < keys.get(b)! ? -1 : keys.get(a)! > keys.get(b)! ? 1 : a.rid - b.rid))
+  const toksOf = (smart: boolean) => rows.map(r => new Set([r.first, r.father, r.grand, r.family].flatMap(x => tokens(x, smart))))
+  return { rows, toks: [toksOf(false), toksOf(true)] }
+}
+
+export interface FindEmployeesOptions { smart: boolean; unlinked: boolean; offset: number; limit?: number }
+export interface EmployeesResult {
+  /** Matches after the «غير مرتبط» filter. */
+  total: number
+  /** Unlinked matches, whatever the filter: the count on the «غير مرتبط» chip. */
+  unlinked: number
+  rows: EmployeeRow[]
+}
+
+/**
+ * Empty query: everyone. Digits (optionally written «E-123»): the employee number exactly, or, from
+ * 5 digits, a national ID by its start. Anything else: every query word is a whole part of the name.
+ */
+export function findEmployees(ix: EmployeeIndex, query: string, { smart, unlinked, offset, limit = PAGE_SIZE }: FindEmployeesOptions): EmployeesResult {
+  const q = query.trim()
+  const digits = q.replace(/^e-?/i, '').replace(/\s/g, '')
+  let match: (r: EmployeeRow, i: number) => boolean
+  if (!q) match = () => true
+  else if (/^[0-9٠-٩]+$/.test(digits)) {
+    const d = normalize(digits)
+    match = r => r.eid === d || (isIdQuery(d) && !!r.id?.startsWith(d))
+  } else {
+    const qt = tokens(q, smart)
+    const toks = ix.toks[smart ? 1 : 0]
+    match = (_r, i) => qt.length > 0 && qt.every(t => toks[i].has(t))
+  }
+  const found: EmployeeRow[] = []
+  let nUnlinked = 0
+  ix.rows.forEach((r, i) => {
+    if (!match(r, i)) return
+    if (r.link !== 'linked') nUnlinked++
+    if (!unlinked || r.link !== 'linked') found.push(r)
+  })
+  return { total: found.length, unlinked: nUnlinked, rows: found.slice(offset, offset + limit) }
+}
+
+export interface EmployeeDetail {
+  employee: EmployeeRow & { dob: string | null }
+  /** The linked citizen; for «name-mismatch», the citizen holding the same ID (for the check). */
+  person: PersonRow | null
+}
+
+export function getEmployee(run: RunSql, rid: number): EmployeeDetail | null {
+  const [e] = run(`SELECT rid, eid, id, first, father, grand, family, job, grade, workplace, start, link, dob, person FROM employees WHERE rid = ?`, [rid])
+  if (!e) return null
+  const personRid = e.person ?? (e.link === 'name-mismatch' ? run('SELECT rid FROM people WHERE id = ? LIMIT 1', [e.id])[0]?.rid : null)
+  const { person: _, ...employee } = e
+  return { employee: employee as unknown as EmployeeDetail['employee'], person: personRid ? getPeople(run, [Number(personRid)])[0] ?? null : null }
+}

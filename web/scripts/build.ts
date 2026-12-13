@@ -5,7 +5,7 @@
 // كرمز ASCII («s12» أو «r40»). هكذا تساوي المطابقةُ مقارنةَ الرموز في JS حرفيًا، دون أن يغيّر
 // مقسّم FTS5 أي رمز عربي.
 import type { DatabaseSync } from 'node:sqlite'
-import { SCHEMA_VERSION } from '../src/db/query.ts'
+import { SCHEMA_VERSION, type LinkStatus } from '../src/db/query.ts'
 import { normalize, rawTokens, tokens } from '../src/search/search.ts'
 
 export interface SourcePerson {
@@ -52,8 +52,6 @@ export interface Source {
   employees: SourceEmployee[]
 }
 
-/** حالة ربط الموظف بالسجل المدني. «linked» فقط عند تطابق الهوية والاسم الأول المطبّع. */
-export type LinkStatus = 'linked' | 'no-id' | 'not-found' | 'name-mismatch'
 
 const SCHEMA = `
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;

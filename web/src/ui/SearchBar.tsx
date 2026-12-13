@@ -10,17 +10,23 @@ interface Props {
   disabled?: boolean
   /** hero: شريط الرئيسية (52)، md: شريط شاشة النتائج (44). */
   size?: 'hero' | 'md'
+  label?: string
+  placeholder?: string
+  validate?: (query: string) => string | null
 }
 
 /** شريط البحث: حقل واحد للاسم أو الهوية، وشارة المطابقة، والتحقق قبل الإرسال. */
-export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, disabled, size = 'hero' }: Props) {
+export function SearchBar({
+  initialQuery = '', smart, onSmartChange, onSubmit, disabled, size = 'hero',
+  label = 'بحث بالاسم أو رقم الهوية', placeholder = 'مثال: سجى ناجي ابو طير · أو 401237958', validate: check = validate,
+}: Props) {
   const [query, setQuery] = useState(initialQuery)
   const [error, setError] = useState<string | null>(null)
   const errId = useId()
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    const err = validate(query)
+    const err = check(query)
     setError(err)
     if (!err) onSubmit(query.trim())
   }
@@ -30,8 +36,8 @@ export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, d
       <div className={`sm-search${size === 'md' ? ' sm-search--md' : ''}${error ? ' is-err' : ''}`}>
         <span style={{ color: 'var(--ink-subtle)', display: 'flex' }}><Search size={20} strokeWidth={1.75} aria-hidden /></span>
         <input
-          aria-label="بحث بالاسم أو رقم الهوية"
-          placeholder="مثال: سجى ناجي ابو طير · أو 401237958"
+          aria-label={label}
+          placeholder={placeholder}
           value={query}
           disabled={disabled}
           aria-invalid={error ? true : undefined}

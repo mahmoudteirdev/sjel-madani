@@ -1,7 +1,7 @@
 // سجل مدني · عامل قاعدة البيانات. SQLite (WASM) على OPFS عبر opfs-sahpool:
 // لا يحتاج ترويسات COOP/COEP، وأسرع من opfs العادي. كل الاستعلامات تعمل هنا خارج الخيط الرئيسي.
 import sqlite3InitModule, { type OpfsSAHPoolDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm'
-import { findPeople, getPeople, getStats, govCounts, householdPage, SCHEMA_VERSION, type RunSql, type SqlValue } from './query.ts'
+import { findEmployees, findPeople, getEmployee, getPeople, getStats, govCounts, householdPage, loadEmployees, SCHEMA_VERSION, type EmployeeIndex, type RunSql, type SqlValue } from './query.ts'
 import type { Request, Response, Status } from './protocol.ts'
 
 // خانتان للفهرس: التحديث يُستورد في الخانة الفارغة بينما تبقى الحالية مفتوحة للبحث (المواصفات: «البحث
@@ -19,6 +19,8 @@ try {
   problem = (e as DOMException)?.name === 'NoModificationAllowedError' ? 'locked' : 'unsupported'
 }
 let db: OpfsSAHPoolDatabase | null = null
+// The employees directory, loaded from the open index on first use (dropped whenever the index changes).
+let employees: EmployeeIndex | null = null
 
 const run: RunSql = (sql, params = []) => {
   if (!db) throw new Error('db-missing')
@@ -45,6 +47,7 @@ function readMeta(p: SAHPoolUtil, name: string): Record<string, string> | null {
 function open(): Status {
   db?.close()
   db = null
+  employees = null
   current = null
   if (!pool) return { ready: false, problem: problem ?? 'unsupported' }
   const names = pool.getFileNames()
@@ -120,6 +123,12 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'govCounts': return govCounts(run, req.query, req.smart)
     case 'household': return householdPage(run, req.rid, req.offset)
     case 'stats': return getStats(run)
+    case 'findEmployees': {
+      const t = performance.now()
+      employees ??= loadEmployees(run)
+      return { ...findEmployees(employees, req.query, { smart: req.smart, unlinked: req.unlinked, offset: req.offset }), ms: performance.now() - t }
+    }
+    case 'employee': return getEmployee(run, req.rid)
   }
 }
 

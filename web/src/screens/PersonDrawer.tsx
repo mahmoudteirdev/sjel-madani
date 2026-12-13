@@ -1,8 +1,7 @@
 // درج بطاقة الشخص (الويب): الشريط، الرأس، الربط الوظيفي، ثلاثة تبويبات، والتذييل.
 // النسخ والطباعة ليسا هنا بعد: النسخ في الخطوة 4d، والطباعة في المرحلة 2 (لها قواعدها).
-import { Briefcase, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Home, IdCard, MapPin, X } from 'lucide-react'
+import { Briefcase, Calendar, ChevronLeft, ChevronRight, Copy, Home, IdCard, MapPin } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useMedia } from '../ui/useMedia.ts'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
 import type { HouseholdPage, PersonRow } from '../db/protocol.ts'
@@ -11,57 +10,21 @@ import { age, count } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { copyId } from '../ui/toast.ts'
 import { Missing } from '../ui/Missing.tsx'
+import { DrawerShell, type DrawerNav } from './DrawerShell.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
-interface Props {
+interface Props extends DrawerNav {
   person: PersonRow
-  /** موضع الشخص في كل النتائج (يبدأ من 1) والعدد الكلي، لسطر «نتائج البحث · 3 من 38». */
-  position: number
-  total: number
-  onPrev: (() => void) | null
-  onNext: (() => void) | null
-  onClose: () => void
+  /** Opens the linked employee in the employees directory. */
+  onOpenEmployee: (eid: string) => void
 }
 
 export function PersonDrawer(p: Props) {
-  const ref = useRef<HTMLElement>(null)
-  // Below 1024px the drawer covers the page: everything behind it is made inert (no Tab, hidden from
-  // screen readers) while it is open (step 11). The scrim stays clickable and toasts stay announced.
-  const overlay = useMedia('(max-width: 1023px)')
-  useEffect(() => {
-    if (!overlay) return
-    const changed: HTMLElement[] = []
-    for (let n = ref.current; n?.parentElement && n !== document.body; n = n.parentElement) {
-      for (const s of n.parentElement.children) {
-        if (s !== n && s instanceof HTMLElement && !s.inert && !s.matches('.results-scrim, .sm-toast-stack, script')) {
-          s.inert = true
-          changed.push(s)
-        }
-      }
-    }
-    return () => { for (const s of changed) s.inert = false }
-  }, [overlay])
   return (
-    <aside
-      ref={ref}
-      className="sm-drawer results-drawer"
-      aria-label="تفاصيل المواطن"
-      onKeyDown={e => {
-        if (e.key === 'Escape') { e.preventDefault(); p.onClose() }
-        else if (e.key === 'ArrowUp' && p.onPrev) { e.preventDefault(); p.onPrev() }
-        else if (e.key === 'ArrowDown' && p.onNext) { e.preventDefault(); p.onNext() }
-      }}
-    >
-      <div className="sm-drawer__bar">
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="إغلاق" onClick={p.onClose}><X size={16} {...ic} /></button>
-        <span className="sm-drawer__crumb">نتائج البحث · <span className="num sm-num">{count(p.position)}</span> من <span className="num sm-num">{count(p.total)}</span></span>
-        <span style={{ flex: 1 }} />
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="السابق" disabled={!p.onPrev} onClick={p.onPrev ?? undefined}><ChevronUp size={16} {...ic} /></button>
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="التالي" disabled={!p.onNext} onClick={p.onNext ?? undefined}><ChevronDown size={16} {...ic} /></button>
-      </div>
-      <Card key={p.person.rid} person={p.person} />
-    </aside>
+    <DrawerShell label="تفاصيل المواطن" crumb="نتائج البحث" {...p}>
+      <Card key={p.person.rid} person={p.person} onOpenEmployee={p.onOpenEmployee} />
+    </DrawerShell>
   )
 }
 
@@ -73,7 +36,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 ]
 
 /** محتوى البطاقة لشخص واحد. يُعاد إنشاؤه عند التنقل، فيعود التبويب إلى «الهوية» وينتقل التركيز إلى الاسم. */
-function Card({ person }: { person: PersonRow }) {
+function Card({ person, onOpenEmployee }: { person: PersonRow; onOpenEmployee: (eid: string) => void }) {
   const [tab, setTab] = useState<Tab>('identity')
   const [offset, setOffset] = useState(0)
   const [household, setHousehold] = useState<{ offset: number; page: HouseholdPage } | null>(null)
@@ -128,6 +91,7 @@ function Card({ person }: { person: PersonRow }) {
               {[person.job, person.workplace].filter(Boolean).join(' · ')}
               {(person.job || person.workplace) && ' · '}<span className="sm-mono">{person.eid}</span>
             </div>
+            <button type="button" className="sm-btn sm-btn--sm" onClick={() => onOpenEmployee(person.eid!)}>ملف الموظف</button>
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findPeople, getHousehold, getPeople, getStats, govCounts, householdPage, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, loadEmployees, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -271,3 +271,60 @@ describe('household', () => {
     expect(plan.map(r => r.detail).join(' ')).toContain('people_house')
   })
 })
+
+describe('employees directory', () => {
+  const { run } = open({
+    govs: [[1, 'غزة']], areas: [],
+    people: [
+      person({ id: '400000001', first: 'أحمد', family: 'نصار', gov: 1 }),
+      person({ id: '400000002', first: 'سالم', family: 'نصار' }),
+    ],
+    employees: [
+      employee({ eid: '1203', id: '400000001', first: 'احمد', family: 'نصار', job: 'محاسب', dob: '1980-01-01' }),
+      employee({ eid: '77', id: '400000002', first: 'خليل', family: 'نصار' }),
+      employee({ eid: '12030', id: '499999999', first: 'علي', family: 'حسن' }),
+      employee({ eid: null, id: null, first: 'علي', family: 'نصار' }),
+    ],
+  })
+  const ix = loadEmployees(run)
+  const find = (q: string, o: Partial<{ smart: boolean; unlinked: boolean; offset: number; limit: number }> = {}) =>
+    findEmployees(ix, q, { smart: true, unlinked: false, offset: 0, ...o })
+  const eids = (q: string, o = {}) => find(q, o).rows.map(r => r.eid)
+
+  it('sorts by normalized name', () => {
+    expect(ix.rows.map(r => r.eid)).toEqual(['1203', '77', '12030', null])
+  })
+  it('an empty query lists everyone and counts the unlinked', () => {
+    expect(find('')).toMatchObject({ total: 4, unlinked: 3 })
+  })
+  it('matches name parts with smart or strict matching', () => {
+    expect(eids('نصار')).toEqual(['1203', '77', null])
+    expect(eids('أحمد نصار')).toEqual(['1203'])
+    expect(eids('أحمد', { smart: false })).toEqual([])
+    expect(eids('زززز')).toEqual([])
+  })
+  it('digits match the employee number exactly, and a national ID by its start from 5 digits', () => {
+    expect(eids('1203')).toEqual(['1203'])
+    expect(eids('E-1203')).toEqual(['1203'])
+    expect(eids('12030')).toEqual(['12030'])
+    expect(eids('4000000')).toEqual(['1203', '77'])
+    expect(eids('١٢٠٣')).toEqual(['1203'])
+  })
+  it('the «غير مرتبط» filter keeps only unlinked employees, and its count ignores the filter', () => {
+    expect(find('نصار', { unlinked: true })).toMatchObject({ total: 2, unlinked: 2 })
+    expect(eids('نصار', { unlinked: true })).toEqual(['77', null])
+  })
+  it('pages the results', () => {
+    expect(eids('', { offset: 1, limit: 2 })).toEqual(['77', '12030'])
+  })
+  it('returns the linked citizen, or the citizen with the same ID when the name differs', () => {
+    const linked = getEmployee(run, 1)!
+    expect([linked.employee.link, linked.employee.dob, linked.person?.first, linked.person?.gov]).toEqual(['linked', '1980-01-01', 'أحمد', 'غزة'])
+    const mismatch = getEmployee(run, 2)!
+    expect([mismatch.employee.link, mismatch.person?.first]).toEqual(['name-mismatch', 'سالم'])
+    expect(getEmployee(run, 3)!.person).toBeNull()
+    expect(getEmployee(run, 4)!.person).toBeNull()
+    expect(getEmployee(run, 99)).toBeNull()
+  })
+})
+

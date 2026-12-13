@@ -4,7 +4,7 @@ import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
 import type { Theme } from './theme.ts'
 
-export type Screen = 'home' | 'results'
+export type Screen = 'home' | 'results' | 'employees'
 
 interface Props {
   screen: Screen
@@ -16,7 +16,7 @@ interface Props {
 }
 
 // الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
-const LATER = ['الموظفون', 'التصدير', 'الإدارة', 'الإعدادات']
+const LATER = ['التصدير', 'الإدارة', 'الإعدادات']
 
 const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
   : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
@@ -46,6 +46,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
       <nav className="sm-webbar__nav" aria-label="التنقل الرئيسي" style={{ flexWrap: 'wrap' }}>
         {link('home', 'الرئيسية')}
         {link('results', 'المواطنون')}
+        {link('employees', 'الموظفون')}
         {LATER.map(l => <a key={l} aria-disabled="true" title="قريبًا">{l}</a>)}
       </nav>
       <span style={{ flex: 1 }} />
@@ -75,7 +76,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">المواطنون</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />
@@ -91,7 +92,7 @@ problemText(status)}</span>
     <nav className="phone-nav" aria-label="التنقل السفلي">
       {link('home', 'الرئيسية', <LayoutDashboard size={20} strokeWidth={1.75} aria-hidden />)}
       {link('results', 'المواطنون', <Users size={20} strokeWidth={1.75} aria-hidden />)}
-      <a aria-disabled="true" title="قريبًا"><Briefcase size={20} strokeWidth={1.75} aria-hidden />الموظفون</a>
+      {link('employees', 'الموظفون', <Briefcase size={20} strokeWidth={1.75} aria-hidden />)}
       <a aria-disabled="true" title="قريبًا"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
     </nav>
     </>

@@ -1,5 +1,5 @@
 import { Briefcase, CircleCheck, CircleAlert, Database, History, IdCard, Map as MapIcon, MapPin, RefreshCw, Search, Upload, Users } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { IndexStats, Status } from '../db/protocol.ts'
 import { formatId } from '../search/search.ts'
 import { ago, compact, count, results, size } from '../ui/format.ts'
@@ -19,6 +19,7 @@ interface Props {
   smart: boolean
   onSmartChange: (smart: boolean) => void
   onSearch: (query: string, smart: boolean) => void
+  onSearchEmployees: (query: string, smart: boolean) => void
   onClearRecent: () => void
   onImport: (source: File | string) => void
   importing: ImportState | null
@@ -31,6 +32,7 @@ const problemOf = (s: Status | null) => (s && !s.ready ? s.problem : undefined)
 
 export function Home(p: Props) {
   const ready = p.status?.ready === true
+  const [scope, setScope] = useState<'people' | 'employees'>('people')
   return (
     <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1200, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <section className="sm-hero" style={{ padding: 'var(--space-10) clamp(20px, 4vw, 40px)' }}>
@@ -44,13 +46,18 @@ export function Home(p: Props) {
               ? 'تعذّر فتح الفهرس المحلي. التفاصيل في لوحة «الفهرس المحلي» أدناه.'
               : 'استورد ملف الفهرس أولًا من لوحة «الفهرس المحلي» أدناه.'}
         </p>
-        <SearchBar smart={p.smart} onSmartChange={p.onSmartChange} onSubmit={q => p.onSearch(q, p.smart)} disabled={!ready} />
+        {scope === 'people'
+          ? <SearchBar key="people" smart={p.smart} onSmartChange={p.onSmartChange} onSubmit={q => p.onSearch(q, p.smart)} disabled={!ready} />
+          : <SearchBar
+              key="employees" smart={p.smart} onSmartChange={p.onSmartChange} onSubmit={q => p.onSearchEmployees(q, p.smart)} disabled={!ready}
+              label="بحث بالاسم أو الرقم الوظيفي أو رقم الهوية" placeholder="الاسم، الرقم الوظيفي، أو رقم الهوية" validate={() => null}
+            />}
         <div className="sm-chips sm-chips--on-navy" role="group" aria-label="نطاق البحث">
-          <button type="button" className="sm-chip" aria-pressed="true">
+          <button type="button" className="sm-chip" aria-pressed={scope === 'people'} onClick={() => setScope('people')}>
             <Users size={14} {...ic} />المواطنون
             {p.stats && <span className="sm-chip__count sm-num">{compact(p.stats.people)}</span>}
           </button>
-          <button type="button" className="sm-chip" aria-pressed="false" aria-disabled="true">
+          <button type="button" className="sm-chip" aria-pressed={scope === 'employees'} onClick={() => setScope('employees')}>
             <Briefcase size={14} {...ic} />الموظفون
             {p.stats && <span className="sm-chip__count sm-num">{count(p.stats.employees)}</span>}
           </button>

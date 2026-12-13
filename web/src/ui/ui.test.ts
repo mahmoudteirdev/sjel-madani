@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { age, ago, compact, count, isStale, results, size } from './format'
+import { age, ago, compact, count, employeesCount, isStale, results, size } from './format'
 import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
 
 const memory = () => {
@@ -41,6 +41,10 @@ describe('format', () => {
     expect(ago(now - 12 * 60_000, now)).toBe('قبل 12 دقيقة')
     expect(ago(now - 86_400_000, now)).toBe('أمس')
     expect(ago(now - 5_000, now)).toBe('الآن')
+  })
+
+  it('employeesCount uses the right Arabic number form', () => {
+    expect([0, 1, 2, 3, 10, 11, 212, 1003].map(employeesCount)).toEqual(['لا موظفين', 'موظف واحد', 'موظفان', '3 موظفين', '10 موظفين', '11 موظفًا', '212 موظفًا', '1,003 موظفين'])
   })
 
   it('isStale: an index older than 30 days is old', () => {

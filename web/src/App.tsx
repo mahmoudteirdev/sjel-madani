@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
+import { Employees } from './screens/Employees.tsx'
 import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
 import { addRecent, clearRecent, loadRecent } from './ui/recent.ts'
@@ -13,7 +14,8 @@ import { Toasts } from './ui/Toasts.tsx'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
 
 type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number }
-type View = { screen: 'home' } | ResultsView
+type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlinked: boolean; page: number }
+type View = { screen: 'home' } | ResultsView | EmployeesView
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
 // loads is skipped: it reads the index from disk cold and is slow for that reason alone.
@@ -60,15 +62,20 @@ function App() {
     setView(v)
   }
   const results = (query: string, mode: boolean): ResultsView => ({ screen: 'results', query, smart: mode, filter: null, page: 0 })
+  const employees = (query: string, mode: boolean): EmployeesView => ({ screen: 'employees', query, smart: mode, unlinked: false, page: 0 })
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen) return
-    go(s === 'home' ? { screen: 'home' } : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : results('', smart))
   }
 
   const onSearch = (query: string, mode: boolean) => {
     setSmart(mode)
     go(results(query, mode))
+  }
+  const onSearchEmployees = (query: string, mode: boolean) => {
+    setSmart(mode)
+    go(employees(query, mode))
   }
 
   const onResult = useCallback((r: FindResponse, query: string, mode: boolean, firstView: boolean) => {
@@ -119,11 +126,29 @@ function App() {
           smart={smart}
           onSmartChange={setSmart}
           onSearch={onSearch}
+          onSearchEmployees={onSearchEmployees}
           onClearRecent={() => setRecent(clearRecent())}
           onImport={onImport}
           importing={importing}
           importError={importError}
           imported={imported}
+        />
+      ) : view.screen === 'employees' ? (
+        <Employees
+          key={`${view.query}|${view.smart}`}
+          status={status}
+          stats={stats}
+          query={view.query}
+          smart={view.smart}
+          unlinked={view.unlinked}
+          page={view.page}
+          onSearch={onSearchEmployees}
+          onChange={patch => {
+            if (patch.smart !== undefined) setSmart(patch.smart)
+            go({ ...view, ...patch }, true)
+          }}
+          onOpenPerson={id => onSearch(id, smart)}
+          onHome={() => go({ screen: 'home' })}
         />
       ) : (
         <Results
@@ -142,6 +167,7 @@ function App() {
           }}
           onResult={onResult}
           onHome={() => go({ screen: 'home' })}
+          onOpenEmployee={eid => onSearchEmployees(eid, smart)}
         />
       )}
       <Toasts />

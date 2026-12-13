@@ -26,7 +26,7 @@ test('task 3: see that a person is an employee and where they work', async ({ re
   await expect(person.locator('xpath=ancestor::*[self::tr or self::li][1]')).toContainText('موظف')
   await person.click()
   await expect(drawer(page)).toContainText('مسجّل في قائمة الموظفين')
-  await expect(drawer(page)).toContainText(/E-\d+/)
+  await expect(drawer(page)).toContainText(/\b\d{5}\b/) // employee number (digits only, as in the real list)
 })
 
 test('task 4: a typo offers «هل تقصد» and the suggestion finds results', async ({ ready: page }) => {

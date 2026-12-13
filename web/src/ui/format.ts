@@ -22,6 +22,14 @@ export function results(n: number): string {
   return `${count(n)} ${resultNoun(n)}`
 }
 
+/** «موظف واحد»، «موظفان»، «3 موظفين»، «212 موظفًا». */
+export function employeesCount(n: number): string {
+  if (n === 0) return 'لا موظفين'
+  if (n === 1) return 'موظف واحد'
+  if (n === 2) return 'موظفان'
+  return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'موظفين' : 'موظفًا'}`
+}
+
 /** العمر من تاريخ ميلاد YYYY-MM-DD: «30 سنة»، «سنتان»، «3 سنوات». null إن كان التاريخ غير صالح أو في المستقبل. */
 export function age(dob: string, now = new Date()): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob)

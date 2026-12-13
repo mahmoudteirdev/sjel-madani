@@ -3,6 +3,7 @@
 import { renameSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
+import { normalize } from '../src/search/search.ts'
 import { buildIndex, type SourceEmployee, type SourcePerson } from './build.ts'
 
 const out = process.argv[2] ?? '../demo-index.sqlite'
@@ -77,7 +78,7 @@ for (const s of sample as SamplePerson[]) {
     houseNo: Number(s.hno) || 0, hood: s.hood, nahia: null,
   }
   people.push(p)
-  if (s.emp) employees.push(employee(p, s.emp.eid, s.emp.job, s.emp.org))
+  if (s.emp) employees.push(employee(p, s.emp.eid.replace(/^E-/, ''), s.emp.job, s.emp.org))
 }
 // منزل كبير عند أول شخص في النموذج، لتجربة صفحات «سكان المنزل».
 const home = people[0]
@@ -95,7 +96,29 @@ for (let i = 0; i < COUNT; i++) {
     hood: null, nahia: null,
   }
   people.push(p)
-  if (rand() < 0.05) { const [job, workplace] = pick(JOBS); employees.push(employee(p, `E-${int(10000, 99999)}`, job, workplace)) }
+  if (rand() < 0.05) { const [job, workplace] = pick(JOBS); employees.push(employee(p, String(int(10000, 99999)), job, workplace)) }
+}
+
+// What the real employee list also has: grades, start dates, and the three kinds of unlinked employees
+// (no ID, ID not in the registry, same ID but another first name). Added after all the people so the
+// fictional citizens above do not change.
+const date = () => `${int(1995, 2024)}-${String(int(1, 12)).padStart(2, '0')}-01`
+for (const e of employees) {
+  e.grade = maybe(`الدرجة ${int(1, 10)}`, 0.9)
+  e.start = maybe(date(), 0.65)
+}
+const unlinked = (id: string | null, first: string) => {
+  const [job, workplace] = pick(JOBS)
+  const p = { id: id ?? '', first, father: pick(FIRST), grand: maybe(pick(FIRST)), family: pick(FAMILY), mother: null, dob: maybe(date()) } as SourcePerson
+  employees.push({ ...employee(p, String(int(100, 99999)), job, workplace), id, grade: maybe(`الدرجة ${int(1, 10)}`, 0.9), start: maybe(date(), 0.65) })
+}
+for (let i = 0; i < 10; i++) unlinked(null, pick(FIRST))
+for (let i = 0; i < 10; i++) unlinked(newId(), pick(FIRST))
+for (let i = 0; i < 10; i++) {
+  const holder = people[int(41, people.length - 1)]
+  let first = pick(FIRST)
+  while (normalize(first) === normalize(holder.first)) first = pick(FIRST)
+  unlinked(holder.id, first)
 }
 
 const tmp = `${out}.tmp`

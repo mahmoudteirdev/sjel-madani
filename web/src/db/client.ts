@@ -1,5 +1,5 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { FindResponse, GovCount, HouseholdPage, IndexStats, Request, Response, Status } from './protocol.ts'
+import type { EmployeeDetail, EmployeesResponse, FindResponse, GovCount, HouseholdPage, IndexStats, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -62,4 +62,7 @@ export const db = {
   govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
   household: (rid: number, offset = 0) => read<HouseholdPage>({ type: 'household', rid, offset }),
   stats: () => call<IndexStats>({ type: 'stats' }),
+  findEmployees: (query: string, { smart = true, unlinked = false, offset = 0 }: { smart?: boolean; unlinked?: boolean; offset?: number } = {}) =>
+    read<EmployeesResponse>({ type: 'findEmployees', query, smart, unlinked, offset }),
+  employee: (rid: number) => read<EmployeeDetail | null>({ type: 'employee', rid }),
 }

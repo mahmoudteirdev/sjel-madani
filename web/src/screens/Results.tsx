@@ -1,15 +1,17 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, ChevronLeft, ChevronRight, CircleAlert, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, CircleAlert, Search, SearchX, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
 import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
-import { formatId, highlightParts, isIdQuery, queryParts } from '../search/search.ts'
+import { formatId, isIdQuery, queryParts } from '../search/search.ts'
 import { count, isStale, resultNoun, results } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { Missing } from '../ui/Missing.tsx'
+import { OpenName } from '../ui/OpenName.tsx'
+import { Empty, Pager } from '../ui/Pager.tsx'
+import { useRowSelection } from '../ui/useRowSelection.ts'
 import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer } from './PersonDrawer.tsx'
@@ -38,6 +40,8 @@ interface Props {
   /** firstView: الصفحة الأولى دون تصفية، أي بحث جديد يُسجَّل في «عمليات البحث الأخيرة». */
   onResult: (r: FindResponse, query: string, smart: boolean, firstView: boolean) => void
   onHome: () => void
+  /** Opens an employee (by employee number) in the employees directory. */
+  onOpenEmployee: (eid: string) => void
 }
 
 type Loaded = { key: string; r: FindResponse } | { key: string; error: string }
@@ -53,9 +57,6 @@ export function Results(p: Props) {
   // undefined = قيد التحميل، null = النتائج أكثر من أن تُوزَّع على المحافظات.
   const [counts, setCounts] = useState<GovCount[] | null | undefined>(undefined)
   const tableRef = useRef<HTMLDivElement>(null)
-  // الشخص المفتوح في الدرج: موضعه في الصفحة الحالية. يُغلق تلقائيًا عند تغيّر الصفحة أو التصفية.
-  const [sel, setSel] = useState<{ key: string; index: number } | null>(null)
-  const rowButtons = useRef<(HTMLButtonElement | null)[]>([])
   const phone = useMedia(PHONE)
   const { onResult } = p
 
@@ -82,17 +83,7 @@ export function Results(p: Props) {
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
 
-  const open = res && sel?.key === key && sel.index < res.people.length ? sel.index : null
-  const select = (i: number) => {
-    setSel({ key, index: i })
-    rowButtons.current[i]?.closest('tr, li')?.scrollIntoView({ block: 'nearest' })
-  }
-  // عند الإغلاق يعود التركيز إلى زر الصف نفسه (المواصفات، القسم 10).
-  // flushSync: the drawer (and the inert state it puts on the page behind it) is gone before focusing.
-  const close = () => {
-    flushSync(() => setSel(null))
-    if (open !== null) rowButtons.current[open]?.focus()
-  }
+  const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0)
 
   const goPage = (n: number) => {
     p.onChange({ page: n })
@@ -195,10 +186,7 @@ export function Results(p: Props) {
               <ul className="sm-cards results-cards" aria-busy={!res}>
                 {res
                   ? res.people.map((row, i) => (
-                    <Card
-                      key={row.rid} row={row} query={query} smart={smart} selected={open === i}
-                      onOpen={() => setSel({ key, index: i })} buttonRef={el => { rowButtons.current[i] = el }}
-                    />
+                    <Card key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />
                   ))
                   : Array.from({ length: 5 }, (_, i) => (
                     <li key={i} className="sm-rcard" aria-hidden="true">
@@ -225,10 +213,7 @@ export function Results(p: Props) {
                 <tbody>
                   {res
                     ? res.people.map((row, i) => (
-                      <Row
-                        key={row.rid} row={row} query={query} smart={smart} selected={open === i}
-                        onOpen={() => setSel({ key, index: i })} buttonRef={el => { rowButtons.current[i] = el }}
-                      />
+                      <Row key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />
                     ))
                     : Array.from({ length: 8 }, (_, i) => (
                       <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
@@ -253,6 +238,7 @@ export function Results(p: Props) {
             onPrev={open > 0 ? () => select(open - 1) : null}
             onNext={open < res.people.length - 1 ? () => select(open + 1) : null}
             onClose={close}
+            onOpenEmployee={p.onOpenEmployee}
           />
         </>
       )}
@@ -267,26 +253,6 @@ type ItemProps = {
   onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
 }
 
-/** The four-part name with the matched parts highlighted, inside the button that opens the drawer. */
-function OpenName({ row, query, smart, selected, buttonRef }: Omit<ItemProps, 'onOpen'>) {
-  const hl = highlightParts(row, query, smart)
-  const parts = [row.first, row.father, row.grand, row.family]
-  const full = parts.filter(Boolean).join(' ')
-  const part = (i: number) => (hl[i] ? <mark className="sm-hl">{parts[i]}</mark> : parts[i])
-  const rest = [1, 2, 3].filter(i => parts[i])
-  return (
-    <button ref={buttonRef} type="button" className="row-open" aria-expanded={selected}>
-      {full ? (
-        <span className="cell-clip" title={full}>
-          {row.first && <span className="sm-name">{part(0)}</span>}
-          {row.first && rest.length > 0 && ' '}
-          {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
-        </span>
-      ) : <Missing />}
-    </button>
-  )
-}
-
 const employee = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
 
 function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
@@ -294,7 +260,7 @@ function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
     <tr aria-selected={selected || undefined} onClick={onOpen}>
       <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span></td>
-      <td><OpenName row={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
+      <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
       <td>{row.mother ?? <Missing />}</td>
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
       <td>{row.gov ?? <Missing />}</td>
@@ -311,7 +277,7 @@ function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
     <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={onOpen}>
       <div className="sm-rcard__top">
         <div className="sm-li__main">
-          <OpenName row={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
+          <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
           <span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span>
         </div>
         {row.eid && employee}
@@ -322,46 +288,6 @@ function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
         <span>{place || <>المكان: <Missing /></>}</span>
       </div>
     </li>
-  )
-}
-
-function Pager({ total, page, onPage }: { total: number; page: number; onPage: (n: number) => void }) {
-  const pages = Math.ceil(total / PAGE_SIZE)
-  const from = page * PAGE_SIZE + 1
-  const to = Math.min(total, (page + 1) * PAGE_SIZE)
-  const start = Math.max(0, Math.min(page - 2, pages - 5))
-  const shown = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i)
-  return (
-    <nav className="sm-pager" aria-label="صفحات النتائج">
-      <span>عرض <b>{count(from)}–{count(to)}</b> من <b>{count(total)}</b></span>
-      <span style={{ flex: 1 }} />
-      {pages > 1 && (
-        <div className="sm-pager__pages">
-          <button type="button" className="sm-pager__p" aria-label="السابق" disabled={page === 0} onClick={() => onPage(page - 1)}>
-            <ChevronRight size={14} {...ic} />
-          </button>
-          {shown.map(n => (
-            <button key={n} type="button" className="sm-pager__p" aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>
-              {count(n + 1)}
-            </button>
-          ))}
-          <button type="button" className="sm-pager__p" aria-label="التالي" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
-            <ChevronLeft size={14} {...ic} />
-          </button>
-        </div>
-      )}
-    </nav>
-  )
-}
-
-function Empty({ icon, title, text, children }: { icon: React.ReactNode; title: React.ReactNode; text?: string; children?: React.ReactNode }) {
-  return (
-    <div className="sm-empty">
-      <span className="sm-empty__icon">{icon}</span>
-      <div className="sm-empty__title">{title}</div>
-      {text && <div className="sm-empty__text">{text}</div>}
-      {children}
-    </div>
   )
 }
 

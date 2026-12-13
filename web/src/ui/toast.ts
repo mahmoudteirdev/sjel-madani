@@ -24,10 +24,10 @@ export function toast(t: Omit<ToastItem, 'id' | 'leaving'>) {
 }
 
 /** Copies an ID without spaces (spec). On failure: danger toast and the shown number is selected for manual copying. */
-export async function copyId(id: string, shown?: Element | null): Promise<boolean> {
+export async function copyId(id: string, shown?: Element | null, what: 'id' | 'eid' = 'id'): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(id)
-    toast({ kind: 'success', title: 'تم نسخ رقم الهوية', text: createElement('span', { className: 'sm-mono' }, formatId(id)) })
+    toast({ kind: 'success', title: what === 'id' ? 'تم نسخ رقم الهوية' : 'تم نسخ الرقم الوظيفي', text: createElement('span', { className: 'sm-mono' }, what === 'id' ? formatId(id) : id) })
     return true
   } catch {
     if (shown) getSelection()?.selectAllChildren(shown)
