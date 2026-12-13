@@ -22,6 +22,19 @@ export function results(n: number): string {
   return `${count(n)} ${resultNoun(n)}`
 }
 
+/** العمر من تاريخ ميلاد YYYY-MM-DD: «30 سنة»، «سنتان»، «3 سنوات». null إن كان التاريخ غير صالح أو في المستقبل. */
+export function age(dob: string, now = new Date()): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob)
+  if (!m) return null
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const n = now.getFullYear() - y - (now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < d) ? 1 : 0)
+  if (n < 0) return null
+  if (n === 0) return 'أقل من سنة'
+  if (n === 1) return 'سنة واحدة'
+  if (n === 2) return 'سنتان'
+  return `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'سنوات' : 'سنة'}`
+}
+
 const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
 
 /** «قبل 4 دقائق»، «أمس»… بأرقام لاتينية. */

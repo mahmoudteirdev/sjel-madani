@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, compact, count, results, size } from './format'
+import { age, ago, compact, count, results, size } from './format'
 import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
 
 const memory = () => {
@@ -23,6 +23,17 @@ describe('format', () => {
     expect([0, 1, 2, 3, 10, 11, 38, 103, 111].map(results)).toEqual([
       'لا نتائج', 'نتيجة واحدة', 'نتيجتان', '3 نتائج', '10 نتائج', '11 نتيجة', '38 نتيجة', '103 نتائج', '111 نتيجة',
     ])
+  })
+  it('computes age in whole years with the right Arabic form', () => {
+    const now = new Date(2026, 11, 13)
+    expect(age('1996-04-12', now)).toBe('30 سنة')
+    expect(age('1996-12-14', now)).toBe('29 سنة')
+    expect(age('1996-12-13', now)).toBe('30 سنة')
+    expect(age('2019-01-01', now)).toBe('7 سنوات')
+    expect(age('2024-06-01', now)).toBe('سنتان')
+    expect(age('2026-01-01', now)).toBe('أقل من سنة')
+    expect(age('2030-01-01', now)).toBeNull()
+    expect(age('غير صالح', now)).toBeNull()
   })
   it('writes relative times in Arabic with Latin digits', () => {
     const now = Date.UTC(2026, 11, 12, 12)

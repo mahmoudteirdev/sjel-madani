@@ -211,3 +211,14 @@ export function getHousehold(run: RunSql, rid: number): { complete: false } | { 
   )
   return { complete: true, rids: rows.map(r => Number(r.rid)) }
 }
+
+export const HOUSEHOLD_PAGE = 20
+
+export type HouseholdPage = { complete: false } | { complete: true; total: number; people: PersonRow[] }
+
+/** صفحة من سكان المنزل للدرج: العدد الكلي وسجلات الصفحة (أكبر منزل في السجل فيه 1,212 شخصًا). */
+export function householdPage(run: RunSql, rid: number, offset = 0, limit = HOUSEHOLD_PAGE): HouseholdPage {
+  const h = getHousehold(run, rid)
+  if (!h.complete) return h
+  return { complete: true, total: h.rids.length, people: getPeople(run, h.rids.slice(offset, offset + limit)) }
+}

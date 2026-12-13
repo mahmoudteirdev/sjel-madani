@@ -1,5 +1,5 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { FindResponse, GovCount, IndexStats, Request, Response, Status } from './protocol.ts'
+import type { FindResponse, GovCount, HouseholdPage, IndexStats, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -60,5 +60,6 @@ export const db = {
     read<FindResponse>({ type: 'find', query, smart, offset, gov }),
   /** null: النتائج أكثر من أن تُوزَّع على المحافظات (GOV_COUNTS_MAX). */
   govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
+  household: (rid: number, offset = 0) => read<HouseholdPage>({ type: 'household', rid, offset }),
   stats: () => call<IndexStats>({ type: 'stats' }),
 }

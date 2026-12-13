@@ -1,5 +1,5 @@
 // رسائل الخيط الرئيسي ↔ عامل قاعدة البيانات.
-import type { FindResult, GovCount, IndexStats, PersonRow } from './query.ts'
+import type { FindResult, GovCount, HouseholdPage, IndexStats, PersonRow } from './query.ts'
 
 /**
  * problem: «locked» = التطبيق مفتوح في تبويب آخر، «unsupported» = المتصفح لا يدعم OPFS،
@@ -15,6 +15,7 @@ export type Request =
   | { id: number; type: 'import'; source: File | string }
   | { id: number; type: 'find'; query: string; smart: boolean; offset: number; gov?: number | null }
   | { id: number; type: 'govCounts'; query: string; smart: boolean }
+  | { id: number; type: 'household'; rid: number; offset: number }
   | { id: number; type: 'stats' }
 
 export type Response =
@@ -23,4 +24,4 @@ export type Response =
   | { id: number; progress: { done: number; size: number } }
 
 export type FindResponse = FindResult & { people: PersonRow[]; ms: number }
-export type { GovCount, IndexStats, PersonRow }
+export type { GovCount, HouseholdPage, IndexStats, PersonRow }

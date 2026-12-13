@@ -79,6 +79,12 @@ for (const s of sample as SamplePerson[]) {
   people.push(p)
   if (s.emp) employees.push(employee(p, s.emp.eid, s.emp.job, s.emp.org))
 }
+// منزل كبير عند أول شخص في النموذج، لتجربة صفحات «سكان المنزل».
+const home = people[0]
+for (let i = 0; i < 30; i++) {
+  people.push({ ...home, id: newId(), first: pick(FIRST), father: pick(FIRST), grand: home.father, mother: maybe(pick(MOTHER), 0.6),
+    dob: `${int(1950, 2020)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}` })
+}
 for (let i = 0; i < COUNT; i++) {
   const area = rand() < 0.02 ? null : int(1, 16)
   const gov = area === null ? null : areaGov.get(area)!

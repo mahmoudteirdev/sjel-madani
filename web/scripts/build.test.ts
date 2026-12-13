@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findPeople, getHousehold, getPeople, getStats, govCounts, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findPeople, getHousehold, getPeople, getStats, govCounts, householdPage, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -260,6 +260,11 @@ describe('household', () => {
   it('is incomplete when the house number is 0 or missing', () => {
     expect(getHousehold(run, 5)).toEqual({ complete: false })
     expect(getHousehold(run, 7)).toEqual({ complete: false })
+  })
+  it('pages the household with full records', () => {
+    expect(householdPage(run, 1)).toMatchObject({ complete: true, total: 1, people: [{ rid: 2, id: '400000002' }] })
+    expect(householdPage(run, 1, 1)).toEqual({ complete: true, total: 1, people: [] })
+    expect(householdPage(run, 5)).toEqual({ complete: false })
   })
   it('uses the partial household index', () => {
     const plan = run('EXPLAIN QUERY PLAN SELECT rid FROM people WHERE area = ? AND hood_no = ? AND house_no = ? AND house_no > 0 AND rid <> ?', [7, 4, 112, 1])

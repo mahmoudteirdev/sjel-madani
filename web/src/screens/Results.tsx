@@ -9,6 +9,7 @@ import { formatId, highlightParts, isIdQuery, queryParts } from '../search/searc
 import { count, resultNoun, results } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
+import { PersonDrawer } from './PersonDrawer.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -46,6 +47,9 @@ export function Results(p: Props) {
   // undefined = قيد التحميل، null = النتائج أكثر من أن تُوزَّع على المحافظات.
   const [counts, setCounts] = useState<GovCount[] | null | undefined>(undefined)
   const tableRef = useRef<HTMLDivElement>(null)
+  // الشخص المفتوح في الدرج: موضعه في الصفحة الحالية. يُغلق تلقائيًا عند تغيّر الصفحة أو التصفية.
+  const [sel, setSel] = useState<{ key: string; index: number } | null>(null)
+  const rowButtons = useRef<(HTMLButtonElement | null)[]>([])
   const { onResult } = p
 
   useEffect(() => {
@@ -70,6 +74,17 @@ export function Results(p: Props) {
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
+
+  const open = res && sel?.key === key && sel.index < res.people.length ? sel.index : null
+  const select = (i: number) => {
+    setSel({ key, index: i })
+    rowButtons.current[i]?.closest('tr')?.scrollIntoView({ block: 'nearest' })
+  }
+  // عند الإغلاق يعود التركيز إلى زر الصف نفسه (المواصفات، القسم 10).
+  const close = () => {
+    setSel(null)
+    if (open !== null) rowButtons.current[open]?.focus()
+  }
 
   const goPage = (n: number) => {
     p.onChange({ page: n })
@@ -128,7 +143,8 @@ export function Results(p: Props) {
         </div>
       ) : null}
 
-      <div ref={tableRef} className="sm-tablewrap" style={{ scrollMarginTop: 'var(--space-4)' }}>
+      <div className="results-split">
+      <div ref={tableRef} className="sm-tablewrap results-split__main" style={{ scrollMarginTop: 'var(--space-4)' }}>
         {!query ? (
           <Empty icon={<Search size={22} {...ic} />} title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
         ) : failed ? (
@@ -172,7 +188,12 @@ export function Results(p: Props) {
                 </thead>
                 <tbody>
                   {res
-                    ? res.people.map(row => <Row key={row.rid} row={row} query={query} smart={smart} />)
+                    ? res.people.map((row, i) => (
+                      <Row
+                        key={row.rid} row={row} query={query} smart={smart} selected={open === i}
+                        onOpen={() => setSel({ key, index: i })} buttonRef={el => { rowButtons.current[i] = el }}
+                      />
+                    ))
                     : Array.from({ length: 8 }, (_, i) => (
                       <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
                         {[90, 220, 60, 80, 70, 90, 40].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
@@ -185,29 +206,48 @@ export function Results(p: Props) {
           </>
         )}
       </div>
+      {res && open !== null && (
+        <>
+          <div className="results-scrim" aria-hidden="true" onClick={close} />
+          <PersonDrawer
+            person={res.people[open]}
+            position={page * PAGE_SIZE + open + 1}
+            total={res.total}
+            onPrev={open > 0 ? () => select(open - 1) : null}
+            onNext={open < res.people.length - 1 ? () => select(open + 1) : null}
+            onClose={close}
+          />
+        </>
+      )}
+      </div>
       <div className="sm-sr" aria-live="polite">{res ? results(res.total) : ''}</div>
     </main>
   )
 }
 
-function Row({ row, query, smart }: { row: PersonRow; query: string; smart: boolean }) {
+function Row({ row, query, smart, selected, onOpen, buttonRef }: {
+  row: PersonRow; query: string; smart: boolean; selected: boolean
+  onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
+}) {
   const hl = highlightParts(row, query, smart)
   const parts = [row.first, row.father, row.grand, row.family]
   const full = parts.filter(Boolean).join(' ')
   const part = (i: number) => (hl[i] ? <mark className="sm-hl">{parts[i]}</mark> : parts[i])
   const rest = [1, 2, 3].filter(i => parts[i])
   return (
-    // النقر لفتح بطاقة الشخص يأتي مع الدرج في الخطوة 4c.
-    <tr style={{ cursor: 'default' }}>
+    // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
+    <tr aria-selected={selected || undefined} onClick={onOpen}>
       <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span></span></td>
       <td>
-        {full ? (
-          <span className="cell-clip" title={full}>
-            {row.first && <span className="sm-name">{part(0)}</span>}
-            {row.first && rest.length > 0 && ' '}
-            {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
-          </span>
-        ) : <Missing />}
+        <button ref={buttonRef} type="button" className="row-open" aria-expanded={selected}>
+          {full ? (
+            <span className="cell-clip" title={full}>
+              {row.first && <span className="sm-name">{part(0)}</span>}
+              {row.first && rest.length > 0 && ' '}
+              {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
+            </span>
+          ) : <Missing />}
+        </button>
       </td>
       <td>{row.mother ?? <Missing />}</td>
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>

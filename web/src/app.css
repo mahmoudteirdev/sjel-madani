@@ -19,3 +19,29 @@ body { margin: 0; min-height: 100vh; }
 /* Long names in the results table: one line, ellipsis, full name in the title tooltip (spec, edge cases). */
 .cell-clip { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .sm-pager__p:disabled { color: var(--ink-disabled); background: transparent; cursor: not-allowed; }
+
+/* Results + person drawer (spec, section 4). ≥1024px: side by side, the table stays visible.
+   641–1023px and below: the drawer slides over the page from the end side, with a scrim that closes it. */
+.results-split { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.results-split__main { flex: 999 1 560px; min-width: 0; }
+.results-drawer {
+  flex: 1 1 380px; max-width: var(--drawer-w); box-shadow: none; border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong); overflow: hidden;
+  position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4));
+  animation: drawer-in 220ms ease-out;
+}
+.results-scrim { display: none; }
+@media (max-width: 1023px) {
+  .results-drawer {
+    position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(var(--drawer-w), 100%); max-width: none; max-height: none;
+    border: 0; border-inline-start: 1px solid var(--border-strong); border-radius: 0; box-shadow: var(--shadow-lg); z-index: var(--z-drawer);
+  }
+  .results-scrim { display: block; position: fixed; inset: 0; background: var(--overlay); z-index: calc(var(--z-drawer) - 1); }
+}
+@keyframes drawer-in { from { opacity: 0; transform: translateX(-24px); } }
+[dir="ltr"] .results-drawer { animation-name: drawer-in-ltr; }
+@keyframes drawer-in-ltr { from { opacity: 0; transform: translateX(24px); } }
+.drawer-fade { animation: fade-up 220ms ease-out; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
+/* The name cell's button: looks like text, reachable by Tab. */
+.row-open { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; max-width: 100%; }
