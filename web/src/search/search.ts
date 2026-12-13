@@ -167,6 +167,25 @@ export function suggest(query: string, people: readonly NameRecord[]): string | 
 /** 401237958 ← 401 237 958 للعرض. يُنسخ دائمًا دون مسافات. */
 export const formatId = (id: string): string => String(id).replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3')
 
+const PREFIX_WORD = /^([اأإآٱ]بو|[اأإآٱ]م|عبد|بن|[اأإآٱ]بن)$/
+
+/**
+ * أجزاء الاستعلام كما كتبها المستخدم، مع ضم البادئات للكلمة التالية («ابو طير» جزء واحد)،
+ * وتسميتها حسب الموضع كما في parseQuery() في نظام التصميم: جزءان = الاسم + العائلة.
+ * للعرض فقط؛ المطابقة نفسها لا تتقيد بالموضع.
+ */
+export function queryParts(query: string): { label: string; text: string }[] {
+  const words = collapse(query).split(' ').filter(Boolean)
+  const parts: string[] = []
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (PREFIX_WORD.test(words[i]) && parts.length && i < words.length - 1) parts[0] = `${words[i]} ${parts[0]}`
+    else parts.unshift(words[i])
+  }
+  const n = parts.length
+  const labels = n === 1 ? ['الاسم'] : n === 2 ? ['الاسم', 'العائلة'] : n === 3 ? ['الاسم', 'الأب', 'العائلة'] : ['الاسم', 'الأب', 'الجد', 'العائلة']
+  return n > 4 ? parts.map(text => ({ label: 'جزء', text })) : parts.map((text, i) => ({ label: labels[i], text }))
+}
+
 export function search<T extends NameRecord>(
   people: readonly T[],
   query: string,

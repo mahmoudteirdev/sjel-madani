@@ -1,0 +1,282 @@
+// شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
+// الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
+import { BadgeCheck, ChevronLeft, ChevronRight, CircleAlert, Search, SearchX, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { db } from '../db/client.ts'
+import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
+import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
+import { formatId, highlightParts, isIdQuery, queryParts } from '../search/search.ts'
+import { count, resultNoun, results } from '../ui/format.ts'
+import { Missing } from '../ui/Missing.tsx'
+import { SearchBar } from '../ui/SearchBar.tsx'
+
+const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+
+/** تصفية بمحافظة: gov null = غير مسجّلة. */
+export interface GovFilter { gov: number | null }
+export type Density = 'compact' | 'comfortable'
+
+interface Props {
+  status: Status | null
+  query: string
+  smart: boolean
+  filter: GovFilter | null
+  page: number
+  density: Density
+  onDensity: (d: Density) => void
+  /** استعلام جديد (يُضاف إلى سجل المتصفح). */
+  onSearch: (query: string, smart: boolean) => void
+  /** تغيير الوضع أو التصفية أو الصفحة للاستعلام نفسه. */
+  onChange: (patch: { smart?: boolean; filter?: GovFilter | null; page?: number }) => void
+  /** firstView: الصفحة الأولى دون تصفية، أي بحث جديد يُسجَّل في «عمليات البحث الأخيرة». */
+  onResult: (r: FindResponse, query: string, smart: boolean, firstView: boolean) => void
+  onHome: () => void
+}
+
+type Loaded = { key: string; r: FindResponse } | { key: string; error: string }
+
+const govLabel = (c: GovCount | undefined, gov: number | null) =>
+  c?.name ?? (gov === null ? 'غير مسجّلة' : `رمز ${gov}`)
+
+export function Results(p: Props) {
+  const { query, smart, filter, page } = p
+  const ready = p.status?.ready === true
+  const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${page}`
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  // undefined = قيد التحميل، null = النتائج أكثر من أن تُوزَّع على المحافظات.
+  const [counts, setCounts] = useState<GovCount[] | null | undefined>(undefined)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const { onResult } = p
+
+  useEffect(() => {
+    if (!query || !ready) return
+    let live = true
+    const firstView = !filter && page === 0
+    db.find(query, { smart, offset: page * PAGE_SIZE, gov: filter?.gov }).then(
+      r => { if (live) { setLoaded({ key, r }); onResult(r, query, smart, firstView) } },
+      (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
+    )
+    return () => { live = false }
+  }, [key, query, smart, filter, page, ready, onResult])
+
+  // توزيع المحافظات مرة لكل استعلام (الشاشة يُعاد إنشاؤها عند تغيّر الاستعلام أو الوضع).
+  useEffect(() => {
+    if (!query || !ready) return
+    let live = true
+    db.govCounts(query, smart).then(c => { if (live) setCounts(c) }, () => {})
+    return () => { live = false }
+  }, [query, smart, ready])
+
+  const current = loaded?.key === key ? loaded : null
+  const res = current && 'r' in current ? current.r : null
+  const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
+
+  const goPage = (n: number) => {
+    p.onChange({ page: n })
+    const top = tableRef.current?.getBoundingClientRect().top ?? 0
+    if (top < 0) tableRef.current?.scrollIntoView({ block: 'start' })
+  }
+
+  return (
+    <main style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)' }}>
+        <h1 className="title-lg" style={{ margin: 0 }}>سجل المواطنين</h1>
+        <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>نتائج البحث</span>
+      </div>
+
+      <SearchBar
+        key={query}
+        size="md"
+        initialQuery={query}
+        smart={smart}
+        onSmartChange={s => p.onChange({ smart: s, filter: null, page: 0 })}
+        onSubmit={q => p.onSearch(q, smart)}
+        disabled={!ready}
+      />
+      <span className="caption" style={{ color: 'var(--ink-subtle)' }}>
+        {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
+      </span>
+
+      {query && (
+        <div className="sm-search__parse">
+          {isIdQuery(query)
+            ? <span className="sm-parse">رقم الهوية يبدأ بـ <b className="sm-mono">{formatId(query.replace(/\s/g, ''))}</b></span>
+            : queryParts(query).map((x, i) => <span key={i} className="sm-parse">{x.label} <b>{x.text}</b></span>)}
+        </div>
+      )}
+
+      {filter ? (
+        <div className="sm-chips">
+          <span className="sm-chip sm-chip--filter">
+            المحافظة: <b>{govLabel(counts?.find(c => c.gov === filter.gov), filter.gov)}</b>
+            <button type="button" className="sm-chip__x" aria-label="إزالة فلتر المحافظة" onClick={() => p.onChange({ filter: null, page: 0 })}>
+              <X size={12} {...ic} />
+            </button>
+          </span>
+        </div>
+      ) : counts === null ? (
+        <span className="caption" style={{ color: 'var(--ink-subtle)' }}>
+          أكثر من <span className="sm-num">{count(GOV_COUNTS_MAX)}</span> نتيجة: أضف جزءًا آخر من الاسم لتظهر رقائق المحافظات.
+        </span>
+      ) : counts && counts.length > 1 ? (
+        <div className="sm-chips" role="group" aria-label="تضييق حسب المحافظة">
+          {counts.map(c => (
+            <button key={String(c.gov)} type="button" className="sm-chip" aria-pressed="false" onClick={() => p.onChange({ filter: { gov: c.gov }, page: 0 })}>
+              {govLabel(c, c.gov)}<span className="sm-chip__count">{count(c.n)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div ref={tableRef} className="sm-tablewrap" style={{ scrollMarginTop: 'var(--space-4)' }}>
+        {!query ? (
+          <Empty icon={<Search size={22} {...ic} />} title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
+        ) : failed ? (
+          <div className="sm-empty" role="alert">
+            <span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span>
+            <div className="sm-empty__title">تعذّر فتح قاعدة البيانات</div>
+            <div className="sm-empty__text">{failed} أعد المحاولة، أو افتح لوحة الفهرس المحلي في الرئيسية.</div>
+            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+              <button type="button" className="sm-btn sm-btn--primary" onClick={() => location.reload()}>إعادة المحاولة</button>
+              <button type="button" className="sm-btn" onClick={p.onHome}>الفهرس المحلي</button>
+            </div>
+          </div>
+        ) : res && res.total === 0 ? (
+          <NoResults query={query} smart={smart} suggestion={res.suggestion} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: null, page: 0 })} />
+        ) : (
+          <>
+            <div className="sm-toolbar" style={{ flexWrap: 'wrap' }}>
+              <span className="sm-toolbar__count">
+                {res ? (
+                  <>{res.total > 2 ? <><b>{count(res.total)}</b> {resultNoun(res.total)}</> : results(res.total)} · <b className="sm-num">{Math.round(res.ms)} ms</b></>
+                ) : <span className="sm-skel" style={{ width: 120 }} />}
+              </span>
+              <span style={{ flex: 1 }} />
+              <div className="sm-seg" role="group" aria-label="الكثافة">
+                <button type="button" aria-pressed={p.density === 'compact'} onClick={() => p.onDensity('compact')}>مضغوط</button>
+                <button type="button" aria-pressed={p.density === 'comfortable'} onClick={() => p.onDensity('comfortable')}>مريح</button>
+              </div>
+            </div>
+            <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
+              <table className={`sm-table${p.density === 'compact' ? ' sm-table--compact' : ''}`} aria-busy={!res}>
+                <thead>
+                  <tr>
+                    <th scope="col">رقم الهوية</th>
+                    <th scope="col">الاسم الكامل</th>
+                    <th scope="col">اسم الأم</th>
+                    <th scope="col">تاريخ الميلاد</th>
+                    <th scope="col">المحافظة</th>
+                    <th scope="col">المنطقة</th>
+                    <th scope="col">ارتباط</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {res
+                    ? res.people.map(row => <Row key={row.rid} row={row} query={query} smart={smart} />)
+                    : Array.from({ length: 8 }, (_, i) => (
+                      <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
+                        {[90, 220, 60, 80, 70, 90, 40].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+            {res && <Pager total={res.total} page={page} onPage={goPage} />}
+          </>
+        )}
+      </div>
+      <div className="sm-sr" aria-live="polite">{res ? results(res.total) : ''}</div>
+    </main>
+  )
+}
+
+function Row({ row, query, smart }: { row: PersonRow; query: string; smart: boolean }) {
+  const hl = highlightParts(row, query, smart)
+  const parts = [row.first, row.father, row.grand, row.family]
+  const full = parts.filter(Boolean).join(' ')
+  const part = (i: number) => (hl[i] ? <mark className="sm-hl">{parts[i]}</mark> : parts[i])
+  const rest = [1, 2, 3].filter(i => parts[i])
+  return (
+    // النقر لفتح بطاقة الشخص يأتي مع الدرج في الخطوة 4c.
+    <tr style={{ cursor: 'default' }}>
+      <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span></span></td>
+      <td>
+        {full ? (
+          <span className="cell-clip" title={full}>
+            {row.first && <span className="sm-name">{part(0)}</span>}
+            {row.first && rest.length > 0 && ' '}
+            {rest.length > 0 && <span className="sm-name__rest">{rest.map((i, k) => <span key={i}>{k > 0 && ' '}{part(i)}</span>)}</span>}
+          </span>
+        ) : <Missing />}
+      </td>
+      <td>{row.mother ?? <Missing />}</td>
+      <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
+      <td>{row.gov ?? <Missing />}</td>
+      <td>{row.area ?? <Missing />}</td>
+      <td>{row.eid && <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>}</td>
+    </tr>
+  )
+}
+
+function Pager({ total, page, onPage }: { total: number; page: number; onPage: (n: number) => void }) {
+  const pages = Math.ceil(total / PAGE_SIZE)
+  const from = page * PAGE_SIZE + 1
+  const to = Math.min(total, (page + 1) * PAGE_SIZE)
+  const start = Math.max(0, Math.min(page - 2, pages - 5))
+  const shown = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i)
+  return (
+    <nav className="sm-pager" aria-label="صفحات النتائج">
+      <span>عرض <b>{count(from)}–{count(to)}</b> من <b>{count(total)}</b></span>
+      <span style={{ flex: 1 }} />
+      {pages > 1 && (
+        <div className="sm-pager__pages">
+          <button type="button" className="sm-pager__p" aria-label="السابق" disabled={page === 0} onClick={() => onPage(page - 1)}>
+            <ChevronRight size={14} {...ic} />
+          </button>
+          {shown.map(n => (
+            <button key={n} type="button" className="sm-pager__p" aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>
+              {count(n + 1)}
+            </button>
+          ))}
+          <button type="button" className="sm-pager__p" aria-label="التالي" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
+            <ChevronLeft size={14} {...ic} />
+          </button>
+        </div>
+      )}
+    </nav>
+  )
+}
+
+function Empty({ icon, title, text, children }: { icon: React.ReactNode; title: React.ReactNode; text?: string; children?: React.ReactNode }) {
+  return (
+    <div className="sm-empty">
+      <span className="sm-empty__icon">{icon}</span>
+      <div className="sm-empty__title">{title}</div>
+      {text && <div className="sm-empty__text">{text}</div>}
+      {children}
+    </div>
+  )
+}
+
+/** صفر نتائج: يقتبس الاستعلام ثم اقتراح واحد محدد (المواصفات، القسم 7). */
+function NoResults({ query, smart, suggestion, onSearch, onSmart }: {
+  query: string; smart: boolean; suggestion: string | null
+  onSearch: (q: string, smart: boolean) => void; onSmart: () => void
+}) {
+  const id = isIdQuery(query)
+  return (
+    <Empty
+      icon={<SearchX size={22} {...ic} />}
+      title={<>لا توجد نتائج لـ «{query}»</>}
+      text={suggestion || (!smart && !id) ? undefined : id
+        ? 'تحقق من أرقام الهوية، أو اكتب أول خمسة أرقام فقط.'
+        : 'جرّب حذف اسم الجد، أو ابحث بالاسم والعائلة فقط.'}
+    >
+      {suggestion ? (
+        <button type="button" className="sm-btn sm-btn--primary" onClick={() => onSearch(suggestion, smart)}>هل تقصد «{suggestion}»؟</button>
+      ) : !smart && !id ? (
+        <button type="button" className="sm-btn sm-btn--primary" onClick={onSmart}>تفعيل المطابقة الذكية</button>
+      ) : null}
+    </Empty>
+  )
+}

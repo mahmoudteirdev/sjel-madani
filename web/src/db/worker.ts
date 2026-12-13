@@ -1,7 +1,7 @@
 // سجل مدني · عامل قاعدة البيانات. SQLite (WASM) على OPFS عبر opfs-sahpool:
 // لا يحتاج ترويسات COOP/COEP، وأسرع من opfs العادي. كل الاستعلامات تعمل هنا خارج الخيط الرئيسي.
 import sqlite3InitModule, { type OpfsSAHPoolDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm'
-import { findPeople, getPeople, getStats, type RunSql, type SqlValue } from './query.ts'
+import { findPeople, getPeople, getStats, govCounts, SCHEMA_VERSION, type RunSql, type SqlValue } from './query.ts'
 import type { Request, Response, Status } from './protocol.ts'
 
 const DB_NAME = '/sjel-index.sqlite'
@@ -31,6 +31,11 @@ function open(): Status {
   db = new pool.OpfsSAHPoolDb(DB_NAME)
   db.exec('PRAGMA query_only = 1; PRAGMA cache_size = -65536;') // 64 MB ذاكرة مؤقتة للصفحات
   const meta = Object.fromEntries(run('SELECT key, value FROM meta').map(r => [r.key, r.value])) as Record<string, string>
+  if (Number(meta.schema_version) !== SCHEMA_VERSION) {
+    db.close()
+    db = null
+    return { ready: false, problem: 'outdated' }
+  }
   return { ready: true, builtAt: meta.built_at, people: Number(meta.people) }
 }
 
@@ -70,9 +75,10 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'import': return importIndex(req.source, post, req.id)
     case 'find': {
       const t = performance.now()
-      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset })
+      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset, gov: req.gov })
       return { ...r, people: getPeople(run, r.rids), ms: performance.now() - t }
     }
+    case 'govCounts': return govCounts(run, req.query, req.smart)
     case 'stats': return getStats(run)
   }
 }

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build-index": "node --max-old-space-size=8192 scripts/build-index.ts",
-    "bench-index": "node scripts/bench-index.ts"
+    "bench-index": "node scripts/bench-index.ts",
+    "build-demo-index": "node scripts/build-demo-index.ts"
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",

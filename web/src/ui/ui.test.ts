@@ -17,6 +17,7 @@ describe('format', () => {
   it('formats sizes', () => {
     expect(size(477233152)).toBe('455 MB')
     expect(size(1.4 * 1024 ** 3)).toBe('1.4 GB')
+    expect(size(532_480)).toBe('520 KB')
   })
   it('uses the right Arabic count form', () => {
     expect([0, 1, 2, 3, 10, 11, 38, 103, 111].map(results)).toEqual([

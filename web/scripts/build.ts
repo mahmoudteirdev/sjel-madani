@@ -5,9 +5,8 @@
 // كرمز ASCII («s12» أو «r40»). هكذا تساوي المطابقةُ مقارنةَ الرموز في JS حرفيًا، دون أن يغيّر
 // مقسّم FTS5 أي رمز عربي.
 import type { DatabaseSync } from 'node:sqlite'
+import { SCHEMA_VERSION } from '../src/db/query.ts'
 import { normalize, rawTokens, tokens } from '../src/search/search.ts'
-
-export const SCHEMA_VERSION = 1
 
 export interface SourcePerson {
   id: string
@@ -60,6 +59,9 @@ const SCHEMA = `
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
 CREATE TABLE govs(code INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE areas(code INTEGER PRIMARY KEY, name TEXT NOT NULL);
+-- أرقام rid مرتبة حسب المحافظة، فكل محافظة نطاق متصل [lo, hi]: العدّ والتصفية حسب المحافظة
+-- يصبحان مسحًا لنطاق في FTS بدل قراءة كل سجل. gov NULL = غير مسجّلة.
+CREATE TABLE gov_ranges(gov INTEGER UNIQUE, lo INTEGER NOT NULL, hi INTEGER NOT NULL);
 CREATE TABLE people(
   rid INTEGER PRIMARY KEY,   -- رقم داخلي يُستخدم في الواجهة بدل الهوية
   id TEXT NOT NULL,          -- رقم الهوية (نص: بعضها يبدأ بصفر)
@@ -121,11 +123,25 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
   // معجم «هل تقصد» بالترتيب نفسه الذي يبنيه buildVocab() في search.ts: أول ظهور يحدد الترتيب، وآخر كتابة تفوز.
   const suggest = new Map<string, { display: string; ord: number }>()
 
+  // ترتيب rid: المحافظة (غير المسجّلة أخيرًا)، ثم الاسم الكامل أبجديًا بعد التطبيع، ثم ترتيب المصدر.
+  // هذا هو ترتيب النتائج الافتراضي أيضًا.
+  log('sorting')
+  const all = [...src.people]
+  const govKey = (g: number | null) => (g === null ? Number.MAX_SAFE_INTEGER : g)
+  const keys = all.map(p => [p.first, p.father, p.grand, p.family].map(x => normalize(x)).join('\u0001'))
+  const order = all.map((_, i) => i).sort((a, b) =>
+    govKey(all[a].gov) - govKey(all[b].gov) || (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : a - b))
+  const ranges = new Map<number | null, [lo: number, hi: number]>()
+
   const insPerson = db.prepare('INSERT INTO people VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   const insName = db.prepare('INSERT INTO names(rowid, t) VALUES (?, ?)')
   let rid = 0
-  for (const p of src.people) {
+  for (const i of order) {
+    const p = all[i]
     rid++
+    const range = ranges.get(p.gov)
+    if (range) range[1] = rid
+    else ranges.set(p.gov, [rid, rid])
     const parts = [p.first, p.father, p.grand, p.family]
     const terms = new Set<string>()
     for (const x of parts) {
@@ -153,6 +169,8 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
     if (rid % 250_000 === 0) log(`people: ${rid}`)
   }
   log(`people: ${rid}`)
+  const insRange = db.prepare('INSERT INTO gov_ranges VALUES (?, ?, ?)')
+  for (const [gov, [lo, hi]] of ranges) insRange.run(gov, lo, hi)
 
   const insEmp = db.prepare('INSERT INTO employees VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   src.employees.forEach((e, i) => {

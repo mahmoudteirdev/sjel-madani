@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findPeople, getHousehold, getPeople, getStats, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findPeople, getHousehold, getPeople, getStats, govCounts, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
-import { search, type NameRecord, type Person } from '../src/search/search.ts'
+import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
 
 function open(src: Source) {
@@ -65,12 +65,12 @@ const newId = () => {
 
 const samplePeople = (sample as Person[]).map(p => person({ id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family }))
 for (const p of samplePeople) usedIds.add(p.id)
+const GOVS = [3, 1, 2, null, 9] // 9 ليست في جدول المحافظات
 const people: SourcePerson[] = [
   ...samplePeople,
-  ...Array.from({ length: 3000 }, () =>
-    person({ id: newId(), first: part(FIRST), father: part(FIRST), grand: part(FIRST), family: part(FAMILY) })),
+  ...Array.from({ length: 3000 }, (_, i) =>
+    person({ id: newId(), first: part(FIRST), father: part(FIRST), grand: part(FIRST), family: part(FAMILY), gov: GOVS[i % GOVS.length] })),
 ]
-const js: NameRecord[] = people.map(p => ({ id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family }))
 
 // ── استعلامات: أجزاء أسماء بأي ترتيب واختلافات كتابة، أخطاء حرف واحد، هويات، ومدخلات خاطئة ──
 const variant = (s: string) => {
@@ -107,7 +107,12 @@ for (let i = 0; i < 100; i++) {
 queries.add('999999999')
 
 describe('index search matches search.ts exactly', () => {
-  const { run } = open({ govs: [], areas: [], people, employees: [] })
+  const { run } = open({ govs: [[1, 'غزة'], [2, 'رفح'], [3, 'خان يونس']], areas: [], people, employees: [] })
+  // المرجع يمر على السجلات بترتيب الفهرس، فيُقارن الترتيب و«هل تقصد» حرفيًا.
+  const byId = new Map(people.map(p => [p.id, p]))
+  const idOf = new Map(run('SELECT rid, id FROM people').map(r => [Number(r.rid), String(r.id)]))
+  const govOf = (rid: number) => byId.get(idOf.get(rid)!)!.gov
+  const js: NameRecord[] = run('SELECT id FROM people ORDER BY rid').map(r => byId.get(String(r.id))!)
   for (const smart of [true, false]) {
     it(`${queries.size} queries, ${smart ? 'smart' : 'strict'} mode`, () => {
       let withResults = 0
@@ -115,7 +120,7 @@ describe('index search matches search.ts exactly', () => {
       for (const q of queries) {
         const want = search(js, q, { smart })
         const got = findPeople(run, q, { smart, limit: 1e9 })
-        expect({ q, error: got.error, ids: got.rids.map(r => people[r - 1].id), suggestion: got.suggestion })
+        expect({ q, error: got.error, ids: got.rids.map(r => idOf.get(r)), suggestion: got.suggestion })
           .toEqual({ q, error: want.error, ids: want.results.map(p => p.id), suggestion: want.suggestion })
         expect(got.total).toBe(want.results.length)
         if (want.results.length) withResults++
@@ -127,11 +132,59 @@ describe('index search matches search.ts exactly', () => {
     }, 120_000) // المرجع search() يعيد بناء معجم «هل تقصد» في كل استعلام بلا نتائج، فهو البطيء هنا.
   }
 
+  it('orders rids by governorate (unregistered last), then by normalized full name', () => {
+    const govs = [...idOf.keys()].sort((a, b) => a - b).map(govOf)
+    const rank = (g: number | null) => (g === null ? Infinity : g)
+    expect(govs.every((g, i) => i === 0 || rank(govs[i - 1]) <= rank(g))).toBe(true)
+    const names = getPeople(run, [...idOf.keys()].filter(r => govOf(r) === 2).sort((a, b) => a - b))
+      .map(p => [p.first, p.father, p.grand, p.family].map(x => normalize(x)).join('\u0001'))
+    expect(names).toEqual([...names].sort())
+  })
+
+  it('counts and filters by governorate consistently with the unfiltered results', () => {
+    let checked = 0
+    for (const q of [...queries].slice(0, 300)) {
+      const all = findPeople(run, q, { limit: 1e9 })
+      const counts = govCounts(run, q)!
+      expect(counts.reduce((s, c) => s + c.n, 0)).toBe(all.total)
+      for (const c of counts) {
+        const want = all.rids.filter(r => govOf(r) === c.gov)
+        const got = findPeople(run, q, { limit: 1e9, gov: c.gov })
+        expect([got.total, got.rids]).toEqual([c.n, want])
+        expect(got.suggestion).toBeNull()
+      }
+      if (counts.length > 1) checked++
+    }
+    expect(checked).toBeGreaterThan(50)
+  })
+
+  it('names governorates, puts the largest first and the unregistered last', () => {
+    const counts = govCounts(run, 'محمد')!
+    expect(counts.at(-1)).toMatchObject({ gov: null, name: null })
+    const known = counts.filter(c => c.gov !== null)
+    expect(known.map(c => c.n)).toEqual(known.map(c => c.n).sort((a, b) => b - a))
+    expect(Object.fromEntries(known.map(c => [c.gov, c.name]))).toEqual({ 1: 'غزة', 2: 'رفح', 3: 'خان يونس', 9: null })
+  })
+
+  it('skips the distribution above the limit', () => {
+    const total = findPeople(run, 'محمد').total
+    expect(govCounts(run, 'محمد', true, total - 1)).toBeNull()
+    expect(govCounts(run, 'محمد', true, total)).toHaveLength(5)
+  })
+
+  it('returns nothing for a governorate without matches or an invalid query', () => {
+    expect(findPeople(run, 'محمد', { gov: 77 })).toEqual({ error: null, total: 0, rids: [], suggestion: null })
+    expect(govCounts(run, '')).toEqual([])
+    expect(govCounts(run, 'زززز')).toEqual([])
+  })
+
   it('pages with limit and offset', () => {
     const all = findPeople(run, 'محمد', { limit: 1e9 })
     expect(all.total).toBeGreaterThan(100)
     expect(findPeople(run, 'محمد', { limit: 50, offset: 50 }).rids).toEqual(all.rids.slice(50, 100))
     expect(findPeople(run, 'محمد').rids).toHaveLength(50)
+    const inGaza = findPeople(run, 'محمد', { gov: 1, limit: 1e9 })
+    expect(findPeople(run, 'محمد', { gov: 1, limit: 10, offset: 10 }).rids).toEqual(inGaza.rids.slice(10, 20))
   })
 })
 

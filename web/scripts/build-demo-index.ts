@@ -1,0 +1,102 @@
+// سجل مدني · فهرس تجريبي بأسماء وهويات وهمية بالكامل: لتجربة الواجهة وفحصها دون عرض بيانات حقيقية.
+// الاستخدام: npm run build-demo-index -- ../demo-index.sqlite
+import { renameSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import sample from '../src/search/sample-data.json' with { type: 'json' }
+import { buildIndex, type SourceEmployee, type SourcePerson } from './build.ts'
+
+const out = process.argv[2] ?? '../demo-index.sqlite'
+const COUNT = 2000
+
+let seed = 20261213
+const rand = () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const pick = <T,>(a: readonly T[]): T => a[Math.floor(rand() * a.length)]
+const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1))
+
+const GOVS: [number, string][] = [[1, 'شمال غزة'], [2, 'غزة'], [3, 'الوسطى'], [4, 'خان يونس'], [5, 'رفح']]
+const AREAS_BY_GOV: Record<number, string[]> = {
+  1: ['جباليا', 'بيت لاهيا', 'بيت حانون'],
+  2: ['الرمال', 'الشجاعية', 'التفاح', 'الزيتون'],
+  3: ['دير البلح', 'النصيرات', 'البريج'],
+  4: ['بني سهيلا', 'عبسان الكبيرة', 'القرارة', 'خزاعة'],
+  5: ['الشوكة', 'تل السلطان'],
+}
+const areas: [number, string][] = []
+const areaGov = new Map<number, number>()
+for (const [gov, names] of Object.entries(AREAS_BY_GOV)) {
+  for (const name of names) {
+    areas.push([areas.length + 1, name])
+    areaGov.set(areas.length, Number(gov))
+  }
+}
+const govCode = (name: string) => GOVS.find(g => g[1] === name)?.[0] ?? null
+const areaCode = (name: string) => {
+  let a = areas.find(x => x[1] === name)
+  if (!a) { a = [areas.length + 1, name]; areas.push(a) }
+  return a[0]
+}
+
+const FIRST = ['سجى', 'سجي', 'محمد', 'أحمد', 'عائشة', 'آمنة', 'يوسف', 'فاطمة', 'مصطفى', 'مؤمن', 'هاني', 'إبراهيم',
+  'عبد الله', 'عبد الرحمن', 'ناجي', 'سالم', 'خليل', 'محمود', 'علي', 'حسن', 'ليلى', 'رنا', 'مريم', 'هدى', 'سعاد']
+const FAMILY = ['ابو طير', 'أبو طير', 'ابوطير', 'أبو سمرة', 'الأغا', 'أبو عبد الله', 'نصار', 'النجار', 'الشاعر', 'حمدان',
+  'ابو شمالة', 'المصري', 'الحلبي', 'عاشور', 'شعث']
+const MOTHER = ['آمنة', 'نعمة', 'حليمة', 'فاطمة', 'مريم', 'سعاد', 'ختام', 'هدى', 'زينب', 'خديجة']
+const JOBS: [job: string, workplace: string][] = [['محاسب', 'وزارة المالية'], ['معلم', 'وزارة التربية'], ['ممرض', 'وزارة الصحة'], ['مهندس', 'البلدية']]
+
+const usedIds = new Set<string>()
+const newId = () => {
+  let id: string
+  do id = String(int(400_000_000, 999_999_999)); while (usedIds.has(id))
+  usedIds.add(id)
+  return id
+}
+const maybe = <T,>(v: T, p = 0.95): T | null => (rand() < p ? v : null)
+
+interface SamplePerson {
+  id: string; first: string; father: string; grand: string; family: string; mother: string; dob: string
+  gov: string; area: string; hood: string; hno: string; emp: { job: string; org: string; eid: string } | null
+}
+const people: SourcePerson[] = []
+const employees: SourceEmployee[] = []
+const employee = (p: SourcePerson, eid: string, job: string, workplace: string): SourceEmployee => ({
+  eid, id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family, dob: p.dob, birthplace: null,
+  gender: null, mother: p.mother, marital: null, children: null, spouse: null, address: null, job, grade: null,
+  start: null, workplace,
+})
+
+for (const s of sample as SamplePerson[]) {
+  usedIds.add(s.id)
+  const p: SourcePerson = {
+    id: s.id, first: s.first, father: s.father, grand: s.grand, family: s.family, mother: s.mother, dob: s.dob,
+    gov: govCode(s.gov), area: areaCode(s.area), hoodNo: Number(s.hood.replace(/\D/g, '')) || null,
+    houseNo: Number(s.hno) || 0, hood: s.hood, nahia: null,
+  }
+  people.push(p)
+  if (s.emp) employees.push(employee(p, s.emp.eid, s.emp.job, s.emp.org))
+}
+for (let i = 0; i < COUNT; i++) {
+  const area = rand() < 0.02 ? null : int(1, 16)
+  const gov = area === null ? null : areaGov.get(area)!
+  const p: SourcePerson = {
+    id: newId(), first: pick(FIRST), father: maybe(pick(FIRST)), grand: maybe(pick(FIRST)), family: maybe(pick(FAMILY), 0.97),
+    mother: maybe(pick(MOTHER), 0.6), dob: maybe(`${int(1950, 2010)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`),
+    gov, area, hoodNo: area === null ? null : int(1, 6), houseNo: area === null ? null : rand() < 0.3 ? 0 : int(1, 40),
+    hood: null, nahia: null,
+  }
+  people.push(p)
+  if (rand() < 0.05) { const [job, workplace] = pick(JOBS); employees.push(employee(p, `E-${int(10000, 99999)}`, job, workplace)) }
+}
+
+const tmp = `${out}.tmp`
+rmSync(tmp, { force: true })
+const db = new DatabaseSync(tmp)
+buildIndex(db, { govs: GOVS, areas, people, employees })
+db.exec('VACUUM')
+db.close()
+renameSync(tmp, out)
+console.log(`done: ${out} (${people.length} fictional people, ${employees.length} employees)`)

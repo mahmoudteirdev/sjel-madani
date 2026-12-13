@@ -6,17 +6,20 @@ export const count = (n: number) => n.toLocaleString('en-US')
 /** 3559320 ← «3.55M» (للشارات والتنقل فقط). يقطع ولا يقرّب، فلا يُظهر أكثر من الموجود. */
 export const compact = (n: number) => (n >= 1e6 ? `${(Math.floor(n / 1e4) / 100).toFixed(2)}M` : count(n))
 
-/** حجم ملف بـ MB أو GB. */
+/** حجم ملف بـ KB أو MB أو GB. */
 export const size = (bytes: number) =>
-  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
+    : bytes >= 1024 ** 2 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+
+/** تمييز العدد من 3 فما فوق: «3 نتائج»، «38 نتيجة»، «103 نتائج». */
+export const resultNoun = (n: number) => (n % 100 >= 3 && n % 100 <= 10 ? 'نتائج' : 'نتيجة')
 
 /** «نتيجة واحدة»، «نتيجتان»، «3 نتائج»، «38 نتيجة»: العدد مع تمييزه الصحيح. */
 export function results(n: number): string {
   if (n === 0) return 'لا نتائج'
   if (n === 1) return 'نتيجة واحدة'
   if (n === 2) return 'نتيجتان'
-  const r = n % 100
-  return `${count(n)} ${r >= 3 && r <= 10 ? 'نتائج' : 'نتيجة'}`
+  return `${count(n)} ${resultNoun(n)}`
 }
 
 const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })

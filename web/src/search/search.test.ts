@@ -4,6 +4,7 @@ import {
   ERR_EMPTY,
   ERR_ID_LENGTH,
   formatId,
+  queryParts,
   highlightParts,
   normalize,
   search,
@@ -132,4 +133,20 @@ describe('formatId', () => {
     expect(formatId('12345')).toBe('12345')
     expect(formatId('1234567890')).toBe('1234567890')
   })
+})
+
+describe('queryParts', () => {
+  const show = (q: string) => queryParts(q).map(p => `${p.label}:${p.text}`)
+  it('labels parts by position like parseQuery()', () => {
+    expect(show('سجى')).toEqual(['الاسم:سجى'])
+    expect(show('سجى  ابو طير ')).toEqual(['الاسم:سجى', 'العائلة:ابو طير'])
+    expect(show('سجى ناجي ابو طير')).toEqual(['الاسم:سجى', 'الأب:ناجي', 'العائلة:ابو طير'])
+    expect(show('سجى ناجي محمد أبو طير')).toEqual(['الاسم:سجى', 'الأب:ناجي', 'الجد:محمد', 'العائلة:أبو طير'])
+  })
+  it('joins chained prefixes and keeps a trailing prefix as its own part', () => {
+    expect(show('محمد ابو عبد الله')).toEqual(['الاسم:محمد', 'العائلة:ابو عبد الله'])
+    expect(show('عبد الرحمن ابو')).toEqual(['الاسم:عبد الرحمن', 'العائلة:ابو'])
+  })
+  it('does not label more than four parts', () =>
+    expect(show('ا ب ت ث ج')).toEqual(['جزء:ا', 'جزء:ب', 'جزء:ت', 'جزء:ث', 'جزء:ج']))
 })

@@ -4,6 +4,7 @@ import type { IndexStats, Status } from '../db/protocol.ts'
 import { formatId } from '../search/search.ts'
 import { ago, compact, count, results, size } from '../ui/format.ts'
 import type { Recent } from '../ui/recent.ts'
+import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -37,7 +38,9 @@ export function Home(p: Props) {
         <p className="sm-hero__sub">
           {ready || p.status === null
             ? 'اكتب الاسم من جزء إلى أربعة أجزاء، أو رقم الهوية. يعمل البحث دون اتصال.'
-            : problemOf(p.status)
+            : problemOf(p.status) === 'outdated'
+              ? 'الفهرس المحلي بصيغة قديمة. استورد فهرسًا جديدًا من لوحة «الفهرس المحلي» أدناه.'
+              : problemOf(p.status)
               ? 'تعذّر فتح الفهرس المحلي. التفاصيل في لوحة «الفهرس المحلي» أدناه.'
               : 'استورد ملف الفهرس أولًا من لوحة «الفهرس المحلي» أدناه.'}
         </p>
@@ -124,7 +127,9 @@ function RecentPanel({ recent, onSearch, onClear }: { recent: Recent[]; onSearch
 function IndexPanel(p: Props) {
   const file = useRef<HTMLInputElement>(null)
   const ready = p.status?.ready === true
+  // الفهرس القديم يُستبدل بالاستيراد؛ القفل وعدم الدعم لا يحلّهما إلا إعادة التحميل.
   const problem = problemOf(p.status)
+  const blocked = problem === 'locked' || problem === 'unsupported'
   return (
     <section className="sm-panel" style={{ flex: '1 1 300px', minWidth: 0 }} aria-labelledby="index-title">
       <div className="sm-panel__head">
@@ -139,17 +144,17 @@ function IndexPanel(p: Props) {
               ? <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />جاهز</span>
               : p.status === null
                 ? <span className="sm-badge">جارٍ الفتح</span>
-                : <span className="sm-badge sm-badge--danger"><CircleAlert size={12} {...ic} />{problem ? 'تعذّر الفتح' : 'غير موجود'}</span>}
+                : <span className="sm-badge sm-badge--danger"><CircleAlert size={12} {...ic} />{problem === 'outdated' ? 'صيغة قديمة' : problem ? 'تعذّر الفتح' : 'غير موجود'}</span>}
           </dd>
           <dt>آخر تحديث</dt>
-          <dd>{p.stats ? <span className="date sm-mono">{p.stats.builtAt.slice(0, 10)}</span> : <Missing />}</dd>
+          <dd>{p.stats ? <span className="date sm-mono">{p.stats.builtAt.slice(0, 10)}</span> : <Missing label="غير متوفر" />}</dd>
           <dt>زمن الاستعلام</dt>
-          <dd>{p.lastMs !== null ? <span className="num sm-num">{Math.round(p.lastMs)} ms</span> : <Missing />}</dd>
+          <dd>{p.lastMs !== null ? <span className="num sm-num">{Math.round(p.lastMs)} ms</span> : <Missing label="غير متوفر" />}</dd>
           <dt>الحجم</dt>
-          <dd>{p.stats ? <span className="num sm-num">{size(p.stats.sizeBytes)}</span> : <Missing />}</dd>
+          <dd>{p.stats ? <span className="num sm-num">{size(p.stats.sizeBytes)}</span> : <Missing label="غير متوفر" />}</dd>
         </dl>
 
-        {problem ? (
+        {blocked ? (
           <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', alignItems: 'flex-start' }}>
             <span className="body-sm">{problem === 'locked'
               ? 'سجل مدني مفتوح في تبويب أو نافذة أخرى، ولا يفتح الفهرس إلا تبويب واحد. أغلقها ثم أعد تحميل هذه الصفحة.'
@@ -173,8 +178,10 @@ function IndexPanel(p: Props) {
             <input ref={file} type="file" accept=".sqlite" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) p.onImport(f) }} />
           </div>
         )}
-        {!ready && !p.importing && p.status !== null && !problem && (
-          <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>اختر ملف الفهرس <span className="sm-mono">sjel-index.sqlite</span> لبدء البحث.</p>
+        {!ready && !p.importing && p.status !== null && !blocked && (
+          <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
+            {problem === 'outdated' ? 'بُني الفهرس المستورد بإصدار أقدم. ' : ''}اختر ملف الفهرس <span className="sm-mono">sjel-index.sqlite</span> لبدء البحث.
+          </p>
         )}
         {p.imported && !p.importing && <span role="status" className="sm-badge sm-badge--success" style={{ alignSelf: 'flex-start' }}>اكتمل تحديث الفهرس</span>}
         {p.importError && <span role="alert" className="sm-badge sm-badge--danger" style={{ alignSelf: 'flex-start' }}>تعذّر استيراد الفهرس: {p.importError}</span>}
@@ -182,6 +189,3 @@ function IndexPanel(p: Props) {
     </section>
   )
 }
-
-/** حقل غير متوفر: «—» بلون ink-subtle مع نص لقارئ الشاشة (المواصفات، الحالات الحدّية). */
-const Missing = () => <span style={{ color: 'var(--ink-subtle)' }}><span aria-hidden="true">—</span><span className="sm-sr">غير متوفر</span></span>

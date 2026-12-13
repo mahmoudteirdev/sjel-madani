@@ -15,3 +15,7 @@ body { margin: 0; min-height: 100vh; }
 
 /* The design system's stats grid is fixed at 4 columns; on narrow screens it overflows. */
 @media (max-width: 900px) { .sm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Long names in the results table: one line, ellipsis, full name in the title tooltip (spec, edge cases). */
+.cell-clip { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.sm-pager__p:disabled { color: var(--ink-disabled); background: transparent; cursor: not-allowed; }

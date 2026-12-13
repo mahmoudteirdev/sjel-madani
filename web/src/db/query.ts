@@ -9,6 +9,20 @@ export type RunSql = (sql: string, params?: SqlValue[]) => Row[]
 
 export const PAGE_SIZE = 50
 
+/** صيغة الفهرس. ترتفع عند أي تغيير يحتاج إعادة بناء الفهرس؛ المتصفح يرفض الفهرس الأقدم. */
+export const SCHEMA_VERSION = 2
+
+/** نطاق rid كامل (بلا تصفية) أو نطاق محافظة واحدة من gov_ranges. */
+type Range = [lo: number, hi: number]
+const ALL: Range = [0, Number.MAX_SAFE_INTEGER]
+
+/** عدد النتائج في محافظة. gov null = غير مسجّلة؛ name null = رمز غير موجود في جدول المحافظات. */
+export interface GovCount {
+  gov: number | null
+  name: string | null
+  n: number
+}
+
 export interface FindResult {
   error: string | null
   total: number
@@ -56,11 +70,18 @@ function nameMatch(run: RunSql, query: string, smart: boolean): string | null {
   return terms.join(' ')
 }
 
-/** عدد المطابقات دون تحقق ولا اقتراح (مثل matches() على كل السجلات). */
-function count(run: RunSql, query: string, smart: boolean): number {
-  if (isIdQuery(query)) return Number(run('SELECT count(*) AS n FROM people WHERE id >= ? AND id < ?', idRange(query))[0].n)
+/** عدد المطابقات داخل نطاق rid، دون تحقق ولا اقتراح (مثل matches() على كل السجلات). */
+function count(run: RunSql, query: string, smart: boolean, [lo, hi]: Range = ALL): number {
+  if (isIdQuery(query)) {
+    return Number(run('SELECT count(*) AS n FROM people WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ?', [...idRange(query), lo, hi])[0].n)
+  }
   const m = nameMatch(run, query, smart)
-  return m === null ? 0 : Number(run('SELECT count(*) AS n FROM names WHERE names MATCH ?', [m])[0].n)
+  return m === null ? 0 : Number(run('SELECT count(*) AS n FROM names WHERE names MATCH ? AND rowid BETWEEN ? AND ?', [m, lo, hi])[0].n)
+}
+
+const govRange = (run: RunSql, gov: number | null): Range | null => {
+  const r = run('SELECT lo, hi FROM gov_ranges WHERE gov IS ?', [gov])[0]
+  return r ? [Number(r.lo), Number(r.hi)] : null
 }
 
 function suggestion(run: RunSql, query: string): string | null {
@@ -74,23 +95,64 @@ function suggestion(run: RunSql, query: string): string | null {
   )
 }
 
-/** البحث: العدد الكلي وأرقام صفحة واحدة (rid) بترتيب المصدر، والاقتراح عند صفر نتائج. */
+export interface FindOptions {
+  smart?: boolean
+  limit?: number
+  offset?: number
+  /** تصفية بمحافظة واحدة؛ null = غير مسجّلة، undefined = كل المحافظات. */
+  gov?: number | null
+}
+
+/**
+ * البحث: العدد الكلي وأرقام صفحة واحدة (rid) بترتيب الفهرس (المحافظة ثم الاسم)،
+ * والاقتراح عند صفر نتائج دون تصفية.
+ */
 export function findPeople(
   run: RunSql,
   query: string,
-  { smart = true, limit = PAGE_SIZE, offset = 0 }: { smart?: boolean; limit?: number; offset?: number } = {},
+  { smart = true, limit = PAGE_SIZE, offset = 0, gov }: FindOptions = {},
 ): FindResult {
   const error = validate(query)
   if (error) return { error, total: 0, rids: [], suggestion: null }
-  const total = count(run, query, smart)
-  if (!total) return { error: null, total, rids: [], suggestion: suggestion(run, query) }
+  const range = gov === undefined ? ALL : govRange(run, gov)
+  const total = range ? count(run, query, smart, range) : 0
+  if (!total) return { error: null, total, rids: [], suggestion: gov === undefined ? suggestion(run, query) : null }
+  const [lo, hi] = range!
   let rows: Row[]
   if (isIdQuery(query)) {
-    rows = run('SELECT rid FROM people WHERE id >= ? AND id < ? ORDER BY rid LIMIT ? OFFSET ?', [...idRange(query), limit, offset])
+    rows = run('SELECT rid FROM people WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ? ORDER BY rid LIMIT ? OFFSET ?',
+      [...idRange(query), lo, hi, limit, offset])
   } else {
-    rows = run('SELECT rowid AS rid FROM names WHERE names MATCH ? ORDER BY rowid LIMIT ? OFFSET ?', [nameMatch(run, query, smart), limit, offset])
+    rows = run('SELECT rowid AS rid FROM names WHERE names MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid LIMIT ? OFFSET ?',
+      [nameMatch(run, query, smart), lo, hi, limit, offset])
   }
   return { error: null, total, rids: rows.map(r => Number(r.rid)), suggestion: null }
+}
+
+/** فوق هذا العدد لا يُحسب توزيع المحافظات: كلفته تكبر مع عدد النتائج (مليون نتيجة ≈ ثانية في المتصفح). */
+export const GOV_COUNTS_MAX = 200_000
+
+/**
+ * توزيع النتائج على المحافظات (الأكثر أولًا، غير المسجّلة أخيرًا)، أو null إن زادت النتائج عن max.
+ * مرور واحد على المطابقات: sum(rid <= hi) لكل نطاق تعطي أعدادًا تراكمية، والفرق بينها عدد كل محافظة.
+ * (عدّ كل نطاق وحده أبطأ بكثير: FTS5 يقرأ قائمة الرمز كاملة في كل مرة.)
+ */
+export function govCounts(run: RunSql, query: string, smart = true, max = GOV_COUNTS_MAX): GovCount[] | null {
+  if (validate(query)) return []
+  const total = count(run, query, smart)
+  if (!total) return []
+  if (total > max) return null
+  const ranges = run('SELECT r.gov, g.name, r.hi FROM gov_ranges r LEFT JOIN govs g ON g.code = r.gov ORDER BY r.lo')
+  const sums = ranges.map((_, i) => `sum(rid <= ?) AS c${i}`).join(', ')
+  const his = ranges.map(r => Number(r.hi))
+  const row = isIdQuery(query)
+    ? run(`SELECT ${sums} FROM people WHERE id >= ? AND id < ?`, [...his, ...idRange(query)])[0]
+    : run(`SELECT ${sums} FROM (SELECT rowid AS rid FROM names WHERE names MATCH ?)`, [...his, nameMatch(run, query, smart)])[0]
+  const cum = ranges.map((_, i) => Number(row[`c${i}`] ?? 0))
+  return ranges
+    .map((r, i) => ({ gov: r.gov === null ? null : Number(r.gov), name: r.name as string | null, n: cum[i] - (i ? cum[i - 1] : 0) }))
+    .filter(c => c.n > 0)
+    .sort((a, b) => Number(a.gov === null) - Number(b.gov === null) || b.n - a.n)
 }
 
 export interface IndexStats {

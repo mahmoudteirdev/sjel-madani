@@ -1,5 +1,5 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { FindResponse, IndexStats, Request, Response, Status } from './protocol.ts'
+import type { FindResponse, GovCount, IndexStats, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -39,9 +39,26 @@ async function call<T>(body: Body, onProgress?: Pending['onProgress']): Promise<
   })
 }
 
+// القراءات المتطابقة الجارية تتشارك الطلب نفسه: العامل ينفّذ الطلبات واحدًا تلو الآخر ولا يمكن إلغاؤها،
+// فتكرارها (مثل تشغيل React للتأثيرات مرتين في وضع التطوير) يؤخّر كل ما بعدها.
+const inflight = new Map<string, Promise<unknown>>()
+function read<T>(body: Body): Promise<T> {
+  const k = JSON.stringify(body)
+  let p = inflight.get(k)
+  if (!p) {
+    p = call<T>(body).finally(() => inflight.delete(k))
+    inflight.set(k, p)
+  }
+  return p as Promise<T>
+}
+
 export const db = {
   status: () => call<Status>({ type: 'status' }),
   import: (source: File | string, onProgress?: Pending['onProgress']) => call<Status>({ type: 'import', source }, onProgress),
-  find: (query: string, { smart = true, offset = 0 } = {}) => call<FindResponse>({ type: 'find', query, smart, offset }),
+  /** gov: null = غير مسجّلة، undefined = كل المحافظات. */
+  find: (query: string, { smart = true, offset = 0, gov }: { smart?: boolean; offset?: number; gov?: number | null } = {}) =>
+    read<FindResponse>({ type: 'find', query, smart, offset, gov }),
+  /** null: النتائج أكثر من أن تُوزَّع على المحافظات (GOV_COUNTS_MAX). */
+  govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
   stats: () => call<IndexStats>({ type: 'stats' }),
 }

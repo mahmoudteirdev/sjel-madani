@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
-import { ResultsStub } from './screens/ResultsStub.tsx'
+import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
 import { addRecent, clearRecent, loadRecent } from './ui/recent.ts'
 import { applyTheme, initialTheme } from './ui/theme.ts'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
 
-type View = { screen: 'home' } | { screen: 'results'; query: string; smart: boolean }
+type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number }
+type View = { screen: 'home' } | ResultsView
 
 function App() {
   const [view, setView] = useState<View>({ screen: 'home' })
@@ -19,6 +20,7 @@ function App() {
   const [recent, setRecent] = useState(loadRecent)
   const [lastMs, setLastMs] = useState<number | null>(null)
   const [smart, setSmart] = useState(true)
+  const [density, setDensity] = useState<Density>('compact')
   const [theme, setTheme] = useState(initialTheme)
   const [importing, setImporting] = useState<ImportState | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -43,23 +45,29 @@ function App() {
     return () => removeEventListener('popstate', onPop)
   }, [])
 
-  const go = (v: View) => {
-    history.pushState(v, '')
+  // بحث جديد يُضاف إلى سجل المتصفح؛ تغيير الوضع أو المحافظة أو الصفحة يستبدل الحالة الحالية.
+  const go = (v: View, replace = false) => {
+    if (replace) history.replaceState(v, '')
+    else history.pushState(v, '')
     setView(v)
   }
+  const results = (query: string, mode: boolean): ResultsView => ({ screen: 'results', query, smart: mode, filter: null, page: 0 })
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen) return
-    go(s === 'home' ? { screen: 'home' } : { screen: 'results', query: '', smart })
+    go(s === 'home' ? { screen: 'home' } : results('', smart))
   }
 
-  const onSearch = (query: string, mode: boolean) => go({ screen: 'results', query, smart: mode })
+  const onSearch = (query: string, mode: boolean) => {
+    setSmart(mode)
+    go(results(query, mode))
+  }
 
-  const onResult = useCallback((r: FindResponse) => {
+  const onResult = useCallback((r: FindResponse, query: string, mode: boolean, firstView: boolean) => {
     setLastMs(r.ms)
-    if (r.error || view.screen !== 'results') return
-    setRecent(addRecent({ q: view.query, smart: view.smart, kind: isIdQuery(view.query) ? 'id' : 'name', total: r.total, at: Date.now() }))
-  }, [view])
+    if (r.error || !firstView) return
+    setRecent(addRecent({ q: query, smart: mode, kind: isIdQuery(query) ? 'id' : 'name', total: r.total, at: Date.now() }))
+  }, [])
 
   async function onImport(source: File | string) {
     setImportError(null)
@@ -103,7 +111,23 @@ function App() {
           imported={imported}
         />
       ) : (
-        <ResultsStub key={`${view.query}|${view.smart}`} query={view.query} smart={view.smart} onResult={onResult} onBack={() => history.back()} />
+        <Results
+          key={`${view.query}|${view.smart}`}
+          status={status}
+          query={view.query}
+          smart={view.smart}
+          filter={view.filter}
+          page={view.page}
+          density={density}
+          onDensity={setDensity}
+          onSearch={onSearch}
+          onChange={patch => {
+            if (patch.smart !== undefined) setSmart(patch.smart)
+            go({ ...view, ...patch }, true)
+          }}
+          onResult={onResult}
+          onHome={() => go({ screen: 'home' })}
+        />
       )}
     </div>
   )

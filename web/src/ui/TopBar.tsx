@@ -48,7 +48,8 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         </span>
       ) : (
         <span className="sm-status sm-status--danger"><span className="sm-status__dot" />{
-          status.problem === 'locked' ? 'مفتوح في تبويب آخر' : status.problem === 'unsupported' ? 'التخزين غير مدعوم' : 'لا يوجد فهرس'}</span>
+          status.problem === 'locked' ? 'مفتوح في تبويب آخر' : status.problem === 'unsupported' ? 'التخزين غير مدعوم'
+            : status.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس'}</span>
       )}
       <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="تبديل المظهر" onClick={onToggleTheme}>
         {theme === 'dark' ? <Sun size={18} strokeWidth={1.75} aria-hidden /> : <Moon size={18} strokeWidth={1.75} aria-hidden />}

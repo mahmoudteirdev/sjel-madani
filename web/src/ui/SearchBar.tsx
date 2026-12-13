@@ -8,10 +8,12 @@ interface Props {
   onSmartChange: (smart: boolean) => void
   onSubmit: (query: string) => void
   disabled?: boolean
+  /** hero: شريط الرئيسية (52)، md: شريط شاشة النتائج (44). */
+  size?: 'hero' | 'md'
 }
 
-/** شريط البحث في البطل: حقل واحد للاسم أو الهوية، وشارة المطابقة، والتحقق قبل الإرسال. */
-export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, disabled }: Props) {
+/** شريط البحث: حقل واحد للاسم أو الهوية، وشارة المطابقة، والتحقق قبل الإرسال. */
+export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, disabled, size = 'hero' }: Props) {
   const [query, setQuery] = useState(initialQuery)
   const [error, setError] = useState<string | null>(null)
   const errId = useId()
@@ -24,8 +26,8 @@ export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, d
   }
 
   return (
-    <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxWidth: 760 }}>
-      <div className={`sm-search${error ? ' is-err' : ''}`}>
+    <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxWidth: size === 'hero' ? 760 : undefined }}>
+      <div className={`sm-search${size === 'md' ? ' sm-search--md' : ''}${error ? ' is-err' : ''}`}>
         <span style={{ color: 'var(--ink-subtle)', display: 'flex' }}><Search size={20} strokeWidth={1.75} aria-hidden /></span>
         <input
           aria-label="بحث بالاسم أو رقم الهوية"
@@ -46,7 +48,7 @@ export function SearchBar({ initialQuery = '', smart, onSmartChange, onSubmit, d
           <Languages size={14} strokeWidth={1.75} aria-hidden />
           {smart ? 'مطابقة ذكية' : 'مطابقة حرفية'}
         </button>
-        <button type="submit" className="sm-btn sm-btn--primary sm-btn--lg" disabled={disabled}>بحث</button>
+        <button type="submit" className={`sm-btn sm-btn--primary${size === 'hero' ? ' sm-btn--lg' : ''}`} disabled={disabled}>بحث</button>
       </div>
       {error && (
         <span id={errId} role="alert" className="sm-badge sm-badge--danger" style={{ alignSelf: 'flex-start' }}>{error}</span>
