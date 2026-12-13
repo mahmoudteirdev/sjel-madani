@@ -9,6 +9,9 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.ts',
   fullyParallel: true,
+  // Each test runs its own Chrome and imports the index; the default (half the cores, 6 here)
+  // overloaded this machine and made tests time out, and 4 also finished sooner.
+  workers: 4,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,

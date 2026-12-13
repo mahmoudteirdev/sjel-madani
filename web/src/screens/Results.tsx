@@ -42,6 +42,8 @@ interface Props {
   onHome: () => void
   /** Opens an employee (by employee number) in the employees directory. */
   onOpenEmployee: (eid: string) => void
+  /** Opens this person's card once the results arrive (from the command palette). */
+  openRid?: number
 }
 
 type Loaded = { key: string; r: FindResponse } | { key: string; error: string }
@@ -83,7 +85,7 @@ export function Results(p: Props) {
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
 
-  const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0)
+  const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
 
   const goPage = (n: number) => {
     p.onChange({ page: n })

@@ -11,7 +11,8 @@ export async function importDemo(page: Page) {
   const chooser = page.waitForEvent('filechooser')
   await button.click()
   await (await chooser).setFiles(DEMO_INDEX)
-  await expect(page.getByRole('status').filter({ hasText: 'اكتمل تحديث الفهرس' })).toBeVisible()
+  // Generous wait: with many browsers importing in parallel, one import can take well over 5 s.
+  await expect(page.getByRole('status').filter({ hasText: 'اكتمل تحديث الفهرس' })).toBeVisible({ timeout: 30_000 })
 }
 
 export async function search(page: Page, query: string) {

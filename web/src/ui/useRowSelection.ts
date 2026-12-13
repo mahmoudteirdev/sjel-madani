@@ -3,8 +3,14 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-export function useRowSelection(key: string, count: number) {
+/** auto: a row to open by itself once per key (a person or employee opened from the palette), or -1. */
+export function useRowSelection(key: string, count: number, auto = -1) {
   const [sel, setSel] = useState<{ key: string; index: number } | null>(null)
+  const [autoFor, setAutoFor] = useState<string | null>(null)
+  if (auto >= 0 && autoFor !== key) {
+    setAutoFor(key)
+    setSel({ key, index: auto })
+  }
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const open = sel?.key === key && sel.index < count ? sel.index : null
   return {

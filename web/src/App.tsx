@@ -5,6 +5,7 @@ import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
 import { Employees } from './screens/Employees.tsx'
+import { Palette } from './screens/Palette.tsx'
 import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
 import { addRecent, clearRecent, loadRecent } from './ui/recent.ts'
@@ -13,8 +14,9 @@ import { toast } from './ui/toast.ts'
 import { Toasts } from './ui/Toasts.tsx'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
 
-type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number }
-type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlinked: boolean; page: number }
+// openRid: the card to open when the results arrive (a person or employee picked in the palette).
+type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number; openRid?: number }
+type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlinked: boolean; page: number; openRid?: number }
 type View = { screen: 'home' } | ResultsView | EmployeesView
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
@@ -35,6 +37,7 @@ function App() {
   const [importing, setImporting] = useState<ImportState | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [imported, setImported] = useState(false)
+  const [palette, setPalette] = useState(false)
 
   useEffect(() => applyTheme(theme), [theme])
 
@@ -116,6 +119,7 @@ function App() {
         lastMs={lastMs}
         theme={theme}
         onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
+        onOpenPalette={() => setPalette(true)}
       />
       {view.screen === 'home' ? (
         <Home
@@ -145,8 +149,9 @@ function App() {
           onSearch={onSearchEmployees}
           onChange={patch => {
             if (patch.smart !== undefined) setSmart(patch.smart)
-            go({ ...view, ...patch }, true)
+            go({ ...view, ...patch, openRid: undefined }, true)
           }}
+          openRid={view.openRid}
           onOpenPerson={id => onSearch(id, smart)}
           onHome={() => go({ screen: 'home' })}
         />
@@ -163,13 +168,28 @@ function App() {
           onSearch={onSearch}
           onChange={patch => {
             if (patch.smart !== undefined) setSmart(patch.smart)
-            go({ ...view, ...patch }, true)
+            go({ ...view, ...patch, openRid: undefined }, true)
           }}
+          openRid={view.openRid}
           onResult={onResult}
           onHome={() => go({ screen: 'home' })}
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
         />
       )}
+      <Palette
+        open={palette}
+        onOpen={() => setPalette(true)}
+        onClose={() => setPalette(false)}
+        ready={status?.ready === true}
+        smart={smart}
+        recent={recent}
+        onSearch={onSearch}
+        onSearchEmployees={onSearchEmployees}
+        onOpenPerson={(id, rid) => go({ ...results(id, smart), openRid: rid })}
+        onOpenEmployee={(query, rid) => go({ ...employees(query, smart), openRid: rid })}
+        onNavigate={onNavigate}
+        onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
+      />
       <Toasts />
     </div>
   )

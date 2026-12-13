@@ -1,4 +1,4 @@
-import { Briefcase, ChevronRight, Ellipsis, LayoutDashboard, Moon, Sun, Users } from 'lucide-react'
+import { Briefcase, ChevronRight, Command, Ellipsis, LayoutDashboard, Moon, Sun, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
@@ -13,6 +13,7 @@ interface Props {
   lastMs: number | null
   theme: Theme
   onToggleTheme: () => void
+  onOpenPalette: () => void
 }
 
 // الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
@@ -21,7 +22,7 @@ const LATER = ['التصدير', 'الإدارة', 'الإعدادات']
 const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
   : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
 
-export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleTheme }: Props) {
+export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleTheme, onOpenPalette }: Props) {
   const link = (s: Screen, label: string, icon?: ReactNode) => (
     <a
       href="/"
@@ -61,6 +62,9 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         <span className="sm-status sm-status--danger"><span className="sm-status__dot" />{
 problemText(status)}</span>
       )}
+      <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="بحث سريع" aria-keyshortcuts="Control+K Meta+K" title="بحث سريع (Ctrl K)" onClick={onOpenPalette}>
+        <Command size={18} strokeWidth={1.75} aria-hidden />
+      </button>
       {themeButton}
     </header>
 

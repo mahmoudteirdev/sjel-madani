@@ -106,3 +106,11 @@ body { margin: 0; min-height: 100vh; }
 @media (max-width: 640px) {
   .results-stale { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0; border-width: 0 0 1px; border-radius: 0; }
 }
+
+/* Command palette (Phase 2, task 7): a modal <dialog> near the top, over the overlay colour. */
+.app-palette { padding: 0; border: 0; background: transparent; color: var(--ink); margin: 72px auto auto; width: var(--palette-w); max-width: calc(100% - 2 * var(--space-4)); overflow: visible; }
+.app-palette::backdrop { background: var(--overlay); }
+.app-palette .sm-palette { width: 100%; }
+.app-palette .sm-palette__input input:focus-visible { outline: none; } /* the open dialog and the caret show focus, as in the design */
+.app-palette__empty { padding: var(--space-6) var(--space-4); text-align: center; font-size: 13px; color: var(--ink-muted); }
+@media (max-width: 640px) { .app-palette { margin-top: var(--space-4); } }

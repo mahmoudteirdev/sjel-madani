@@ -12,6 +12,7 @@ async function axe(page: Page, label: string) {
 
 for (const theme of ['light', 'dark'] as const) {
   test(`axe: every screen passes WCAG 2.2 AA (${theme})`, async ({ ready: page }) => {
+    test.slow() // six full axe scans in one test
     if (theme === 'dark') await page.getByRole('button', { name: 'تبديل المظهر' }).first().click()
     await axe(page, 'home')
     await search(page, 'سجى ناجي ابو طير')
