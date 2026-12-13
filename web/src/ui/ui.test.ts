@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { age, ago, compact, count, results, size } from './format'
+import { age, ago, compact, count, isStale, results, size } from './format'
 import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
 
 const memory = () => {
@@ -41,6 +41,15 @@ describe('format', () => {
     expect(ago(now - 12 * 60_000, now)).toBe('قبل 12 دقيقة')
     expect(ago(now - 86_400_000, now)).toBe('أمس')
     expect(ago(now - 5_000, now)).toBe('الآن')
+  })
+
+  it('isStale: an index older than 30 days is old', () => {
+    const built = '2026-11-01T10:00:00.000Z'
+    const at = (days: number) => Date.parse(built) + days * 86_400_000
+    expect(isStale(built, at(0))).toBe(false)
+    expect(isStale(built, at(30))).toBe(false)
+    expect(isStale(built, at(30) + 1)).toBe(true)
+    expect(isStale(built, at(400))).toBe(true)
   })
 })
 

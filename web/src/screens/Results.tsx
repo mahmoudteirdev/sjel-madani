@@ -1,15 +1,17 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, ChevronLeft, ChevronRight, CircleAlert, Search, SearchX, X } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { BadgeCheck, ChevronLeft, ChevronRight, CircleAlert, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
 import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
 import { formatId, highlightParts, isIdQuery, queryParts } from '../search/search.ts'
-import { count, resultNoun, results } from '../ui/format.ts'
+import { count, isStale, resultNoun, results } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
+import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer } from './PersonDrawer.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -20,12 +22,6 @@ export type Density = 'compact' | 'comfortable'
 
 // 640px and below: the table becomes a list of cards (spec, section 4).
 const PHONE = '(max-width: 640px)'
-const onPhoneChange = (l: () => void) => {
-  const m = matchMedia(PHONE)
-  m.addEventListener('change', l)
-  return () => m.removeEventListener('change', l)
-}
-const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches)
 
 interface Props {
   status: Status | null
@@ -60,7 +56,7 @@ export function Results(p: Props) {
   // الشخص المفتوح في الدرج: موضعه في الصفحة الحالية. يُغلق تلقائيًا عند تغيّر الصفحة أو التصفية.
   const [sel, setSel] = useState<{ key: string; index: number } | null>(null)
   const rowButtons = useRef<(HTMLButtonElement | null)[]>([])
-  const phone = usePhone()
+  const phone = useMedia(PHONE)
   const { onResult } = p
 
   useEffect(() => {
@@ -92,8 +88,9 @@ export function Results(p: Props) {
     rowButtons.current[i]?.closest('tr, li')?.scrollIntoView({ block: 'nearest' })
   }
   // عند الإغلاق يعود التركيز إلى زر الصف نفسه (المواصفات، القسم 10).
+  // flushSync: the drawer (and the inert state it puts on the page behind it) is gone before focusing.
   const close = () => {
-    setSel(null)
+    flushSync(() => setSel(null))
     if (open !== null) rowButtons.current[open]?.focus()
   }
 
@@ -105,6 +102,14 @@ export function Results(p: Props) {
 
   return (
     <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      {p.status?.ready && isStale(p.status.builtAt) && (
+        // Issue #3 (step 10): results from an old index say so, with the date and a way to update.
+        <div role="status" className="results-stale">
+          <TriangleAlert size={16} {...ic} />
+          <span style={{ flex: 1 }}>الفهرس قديم · آخر تحديث <span className="sm-mono">{p.status.builtAt.slice(0, 10)}</span></span>
+          <button type="button" className="sm-btn sm-btn--sm" onClick={p.onHome}>تحديث</button>
+        </div>
+      )}
       <div className="results-head" style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>سجل المواطنين</h1>
         <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>نتائج البحث</span>

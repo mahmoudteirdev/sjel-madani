@@ -67,7 +67,7 @@ body { margin: 0; min-height: 100vh; }
 .phone-bar__title { font-size: 16px; line-height: 24px; }
 .phone-nav a {
   position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-height: 56px; text-decoration: none; font-size: 11px; line-height: 16px; color: var(--ink-muted);
+  min-height: 56px; text-decoration: none; font-size: 12px; line-height: 16px; color: var(--ink-muted);
 }
 .phone-nav a[aria-current="page"] { color: var(--primary-text); font-weight: 600; }
 .phone-nav a[aria-current="page"]::before {
@@ -85,4 +85,24 @@ body { margin: 0; min-height: 100vh; }
   .sm-toast-stack { bottom: calc(56px + var(--space-4) + env(safe-area-inset-bottom)); inset-inline: var(--space-4); }
   .sm-toast { min-width: 0; max-width: none; }
   .results-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Touch targets (step 11): on phones and touch screens, small controls get an invisible hit area
+   of at least 44px without changing their look; the phone back/theme buttons are 44×44. */
+@media (max-width: 640px), (pointer: coarse) {
+  .sm-copy, .sm-chip, .sm-chip__x, .sm-norm, .sm-pager__p, .sm-seg button, .sm-btn--sm { position: relative; }
+  .sm-copy::after, .sm-chip::after, .sm-chip__x::after, .sm-norm::after, .sm-pager__p::after, .sm-seg button::after, .sm-btn--sm::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  .phone-bar .sm-btn--icon { width: 44px; height: 44px; }
+}
+
+/* Old index bar on results (step 8 mobile empty state design; issue #3). */
+.results-stale {
+  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);
+  background: var(--warning-soft); color: var(--warning-text); border: 1px solid var(--border); border-radius: var(--radius-md);
+  font-size: 12px; line-height: 18px;
+}
+@media (max-width: 640px) {
+  .results-stale { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0; border-width: 0 0 1px; border-radius: 0; }
 }

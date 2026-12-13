@@ -46,7 +46,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
       <nav className="sm-webbar__nav" aria-label="التنقل الرئيسي" style={{ flexWrap: 'wrap' }}>
         {link('home', 'الرئيسية')}
         {link('results', 'المواطنون')}
-        {LATER.map(l => <a key={l} aria-disabled="true">{l}</a>)}
+        {LATER.map(l => <a key={l} aria-disabled="true" title="قريبًا">{l}</a>)}
       </nav>
       <span style={{ flex: 1 }} />
       {status === null ? (
@@ -80,19 +80,19 @@ problemText(status)}</span>
       )}
       <span style={{ flex: 1 }} />
       {status === null ? (
-        <span className="sm-status" style={{ fontSize: 11 }}><span className="sm-status__dot" />جارٍ الفتح</span>
+        <span className="sm-status" style={{ fontSize: 12 }}><span className="sm-status__dot" />جارٍ الفتح</span>
       ) : status.ready ? (
-        <span className="sm-status" style={{ fontSize: 11 }} title="الفهرس المحلي جاهز للبحث دون اتصال"><span className="sm-status__dot" />دون اتصال</span>
+        <span className="sm-status" style={{ fontSize: 12 }} title="الفهرس المحلي جاهز للبحث دون اتصال"><span className="sm-status__dot" />دون اتصال</span>
       ) : (
-        <span className="sm-status sm-status--danger" style={{ fontSize: 11 }}><span className="sm-status__dot" />{problemText(status)}</span>
+        <span className="sm-status sm-status--danger" style={{ fontSize: 12 }}><span className="sm-status__dot" />{problemText(status)}</span>
       )}
       {themeButton}
     </header>
     <nav className="phone-nav" aria-label="التنقل السفلي">
       {link('home', 'الرئيسية', <LayoutDashboard size={20} strokeWidth={1.75} aria-hidden />)}
       {link('results', 'المواطنون', <Users size={20} strokeWidth={1.75} aria-hidden />)}
-      <a aria-disabled="true"><Briefcase size={20} strokeWidth={1.75} aria-hidden />الموظفون</a>
-      <a aria-disabled="true"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
+      <a aria-disabled="true" title="قريبًا"><Briefcase size={20} strokeWidth={1.75} aria-hidden />الموظفون</a>
+      <a aria-disabled="true" title="قريبًا"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
     </nav>
     </>
   )

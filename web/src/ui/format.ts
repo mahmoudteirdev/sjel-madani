@@ -38,6 +38,10 @@ export function age(dob: string, now = new Date()): string | null {
 const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
 
 /** «قبل 4 دقائق»، «أمس»… بأرقام لاتينية. */
+/** The index counts as old (issue #3, step 10) once it was built more than this many days ago. */
+export const STALE_DAYS = 30
+export const isStale = (builtAt: string, now = Date.now()): boolean => now - Date.parse(builtAt) > STALE_DAYS * 86_400_000
+
 export function ago(at: number, now = Date.now()): string {
   const s = Math.round((at - now) / 1000)
   const abs = Math.abs(s)

@@ -6,3 +6,7 @@
 *.sqlite*
 *.sqlite3
 *.db
+
+# Playwright output (traces may contain screenshots)
+test-results
+playwright-report

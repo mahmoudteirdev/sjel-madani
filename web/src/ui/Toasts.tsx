@@ -7,7 +7,7 @@ const icons = { success: CircleCheck, warning: TriangleAlert, danger: CircleAler
 export function Toasts() {
   const list = useSyncExternalStore(subscribe, getToasts)
   return (
-    <div className="sm-toast-stack" aria-live="polite">
+    <div className="sm-toast-stack" role="status">
       {list.map(t => {
         const Icon = icons[t.kind]
         return (

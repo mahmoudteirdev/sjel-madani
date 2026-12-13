@@ -2,6 +2,7 @@
 // النسخ والطباعة ليسا هنا بعد: النسخ في الخطوة 4d، والطباعة في المرحلة 2 (لها قواعدها).
 import { Briefcase, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Home, IdCard, MapPin, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useMedia } from '../ui/useMedia.ts'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
 import type { HouseholdPage, PersonRow } from '../db/protocol.ts'
@@ -24,8 +25,26 @@ interface Props {
 }
 
 export function PersonDrawer(p: Props) {
+  const ref = useRef<HTMLElement>(null)
+  // Below 1024px the drawer covers the page: everything behind it is made inert (no Tab, hidden from
+  // screen readers) while it is open (step 11). The scrim stays clickable and toasts stay announced.
+  const overlay = useMedia('(max-width: 1023px)')
+  useEffect(() => {
+    if (!overlay) return
+    const changed: HTMLElement[] = []
+    for (let n = ref.current; n?.parentElement && n !== document.body; n = n.parentElement) {
+      for (const s of n.parentElement.children) {
+        if (s !== n && s instanceof HTMLElement && !s.inert && !s.matches('.results-scrim, .sm-toast-stack, script')) {
+          s.inert = true
+          changed.push(s)
+        }
+      }
+    }
+    return () => { for (const s of changed) s.inert = false }
+  }, [overlay])
   return (
     <aside
+      ref={ref}
       className="sm-drawer results-drawer"
       aria-label="تفاصيل المواطن"
       onKeyDown={e => {
