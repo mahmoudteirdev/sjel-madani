@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, dupPairs, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
-import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
+import { buildIndex, idsClose, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
 
 function open(src: Source) {
   const db = new DatabaseSync(':memory:')
@@ -391,5 +391,52 @@ describe('family links', () => {
       'father:سالم:sure:m',
     ])
     expect(links('410000003')).toEqual(['child:سجى:sure:-', 'child:ليلى:sure:f', 'child:يوسف:sure:m'])
+  })
+})
+
+describe('suspected duplicates', () => {
+  it('idsClose: one digit, or one swap of neighbouring digits', () => {
+    expect(idsClose('402667015', '402667051')).toBe(true) // swap
+    expect(idsClose('402667015', '402667019')).toBe(true) // one digit
+    expect(idsClose('402667015', '402677016')).toBe(false) // two digits apart, not a swap
+    expect(idsClose('402667015', '402667150')).toBe(false) // three digits
+    expect(idsClose('402667015', '402667015')).toBe(false)
+    expect(idsClose('402667015', '40266701')).toBe(false)
+  })
+
+  const base = { first: 'سجى', father: 'ناجي', grand: 'محمد', gov: 1 }
+  const people = [
+    // high: same name (after normalize) + mother + birth date, IDs far apart.
+    person({ id: '401237958', ...base, family: 'ابو طير', mother: 'آمنة', dob: '1996-04-12' }),
+    person({ id: '407551203', ...base, family: 'ابوطير', mother: 'امنه', dob: '1996-04-12' }),
+    // Same name and birth date, but another mother: not a pair with the two above.
+    person({ id: '409000001', ...base, family: 'ابو طير', mother: 'زينب', dob: '1996-04-12' }),
+    // high: same name + birth date, mother missing on one side, IDs one swap apart.
+    person({ id: '402667015', first: 'محمد', father: 'سالم', grand: 'أحمد', family: 'الأغا', mother: 'نعمة', dob: '1980-01-01', gov: 1 }),
+    person({ id: '402667051', first: 'محمد', father: 'سالم', grand: 'احمد', family: 'الاغا', mother: null, dob: '1980-01-01', gov: 1 }),
+    // medium: same name + birth date, mother missing on both, IDs far apart.
+    person({ id: '403000001', first: 'علي', father: 'حسن', grand: 'محمود', family: 'نصار', dob: '1975-05-05', gov: 1 }),
+    person({ id: '408123456', first: 'علي', father: 'حسن', grand: 'محمود', family: 'نصار', dob: '1975-05-05', gov: 1 }),
+    // medium: same name + mother, birth dates one day apart.
+    person({ id: '404220671', first: 'عائشة', father: 'محمود', grand: 'خليل', family: 'أبو سمرة', mother: 'حليمة', dob: '1990-03-02', gov: 1 }),
+    person({ id: '404229016', first: 'عائشه', father: 'محمود', grand: 'خليل', family: 'ابوسمره', mother: 'حليمه', dob: '1990-03-03', gov: 1 }),
+    // Same name + mother, birth dates years apart (a child named after a sibling): not a pair.
+    person({ id: '405000001', first: 'يوسف', father: 'ناجي', grand: 'محمد', family: 'ابو طير', mother: 'آمنة', dob: '1990-01-01', gov: 1 }),
+    person({ id: '405000002', first: 'يوسف', father: 'ناجي', grand: 'محمد', family: 'ابو طير', mother: 'آمنة', dob: '2003-05-21', gov: 1 }),
+    // No grandfather: not compared.
+    person({ id: '406000001', first: 'هدى', father: 'علي', grand: null, family: 'حمدان', dob: '1999-09-09', gov: 1 }),
+    person({ id: '406000002', first: 'هدى', father: 'علي', grand: null, family: 'حمدان', dob: '1999-09-09', gov: 1 }),
+  ]
+  const { run } = open({ govs: [[1, 'غزة']], areas: [], people, employees: [] })
+
+  it('the index holds exactly the decided pairs, highest level first', () => {
+    const rows = dupPairs(run).map(r => `${r.level}:${[r.id_a, r.id_b].sort().join('/')}:close=${r.ids_close}:mother=${r.mother}:days=${r.dob_days}`)
+    expect(rows).toEqual([
+      '1:401237958/407551203:close=0:mother=1:days=0',
+      '1:402667015/402667051:close=1:mother=0:days=0',
+      // Within a level, by rid (the index orders people by governorate, then name).
+      '2:404220671/404229016:close=0:mother=1:days=1',
+      '2:403000001/408123456:close=0:mother=0:days=0',
+    ])
   })
 })

@@ -1,5 +1,5 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { EmployeeDetail, EmployeesResponse, FindResponse, GovCount, HouseholdPage, Family, IndexStats, PersonRow, Request, Response, Status } from './protocol.ts'
+import type { EmployeeDetail, EmployeesResponse, FindResponse, GovCount, HouseholdPage, DupRow, Family, IndexStats, PersonRow, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -65,8 +65,12 @@ export const db = {
   findEmployees: (query: string, { smart = true, unlinked = false, offset = 0 }: { smart?: boolean; unlinked?: boolean; offset?: number } = {}) =>
     read<EmployeesResponse>({ type: 'findEmployees', query, smart, unlinked, offset }),
   employee: (rid: number) => read<EmployeeDetail | null>({ type: 'employee', rid }),
-  /** Bulk search: the people for a list of valid, unique IDs. */
   /** Family links and the household of one person (Phase 2, task 8). */
   family: (rid: number) => read<Family | null>({ type: 'family', rid }),
+  /** Full rows of these people, in the same order (missing ones left out). */
+  people: (rids: number[]) => read<PersonRow[]>({ type: 'people', rids }),
+  /** Every suspected duplicate pair (Phase 2, task 11). */
+  dupPairs: () => read<DupRow[]>({ type: 'dupPairs' }),
+  /** Bulk search: the people for a list of valid, unique IDs. */
   lookupIds: (ids: string[]) => read<{ people: PersonRow[]; ms: number }>({ type: 'lookupIds', ids }),
 }

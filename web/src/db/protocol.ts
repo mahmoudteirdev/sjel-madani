@@ -1,5 +1,5 @@
 // رسائل الخيط الرئيسي ↔ عامل قاعدة البيانات.
-import type { EmployeeDetail, EmployeeRow, EmployeesResult, FindResult, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Family, FamilyLink, Gender, Relation } from './query.ts'
+import type { EmployeeDetail, EmployeeRow, EmployeesResult, FindResult, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Family, FamilyLink, Gender, Relation, DupRow } from './query.ts'
 
 /**
  * problem: «locked» = التطبيق مفتوح في تبويب آخر، «unsupported» = المتصفح لا يدعم OPFS،
@@ -21,6 +21,8 @@ export type Request =
   | { id: number; type: 'employee'; rid: number }
   | { id: number; type: 'lookupIds'; ids: string[] }
   | { id: number; type: 'family'; rid: number }
+  | { id: number; type: 'people'; rids: number[] }
+  | { id: number; type: 'dupPairs' }
 
 export type Response =
   | { id: number; result: unknown }
@@ -29,4 +31,4 @@ export type Response =
 
 export type FindResponse = FindResult & { people: PersonRow[]; ms: number }
 export type EmployeesResponse = EmployeesResult & { ms: number }
-export type { EmployeeDetail, EmployeeRow, Family, FamilyLink, Gender, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Relation }
+export type { DupRow, EmployeeDetail, EmployeeRow, Family, FamilyLink, Gender, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Relation }

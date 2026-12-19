@@ -155,3 +155,31 @@ body { margin: 0; min-height: 100vh; }
   .family-tree { padding: var(--space-4); gap: var(--space-4); }
   .family-card { width: 100%; }
 }
+
+/* Duplicates and compare (Phase 2, task 11). */
+.dup-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cmp-table { table-layout: fixed; min-width: 560px; }
+.cmp-table .cmp-label { width: 140px; text-align: start; font-weight: 500; color: var(--ink-muted); font-size: 12px; }
+.cmp-table .cmp-mid { width: 120px; text-align: center; }
+.cmp-table .cmp-value { font-weight: 500; }
+.cmp-head { text-align: start; }
+.cmp-table th, .cmp-table td { white-space: normal; overflow-wrap: anywhere; }
+.cmp-head > * { display: block; }
+.cmp-head > .sm-idcell { display: inline-flex; margin-top: 2px; }
+.cmp-table tbody tr.cmp-diff td, .cmp-table tbody tr.cmp-diff th { background: var(--danger-soft); }
+.cmp-same { color: var(--success-text); display: inline-flex; }
+.cmp-different { color: var(--danger-text); display: inline-flex; }
+.cmp-norm { color: var(--accent-text); display: inline-flex; gap: 4px; align-items: center; }
+.cmp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.results-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); background: var(--primary-soft); }
+.results-pick { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; cursor: pointer; }
+.results-pickcell { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; cursor: pointer; }
+@media (max-width: 640px) {
+  .cmp-table { min-width: 0; }
+  .cmp-table th, .cmp-table td { padding-inline: 6px; }
+  .cmp-table .cmp-label { width: 64px; }
+  .cmp-table .cmp-mid { width: 36px; }
+  .cmp-head .sm-mono { font-size: 12px; }
+  /* The middle column keeps only the icon on phones; the words stay for screen readers. */
+  .cmp-phone-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

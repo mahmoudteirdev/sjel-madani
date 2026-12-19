@@ -8,10 +8,10 @@ test('keyboard: open, move, switch tabs and close the drawer; focus comes back t
   await page.keyboard.press('Enter')
   const drawer = page.locator('.sm-drawer')
   await expect(drawer.getByRole('heading', { level: 2 })).toBeFocused()
-  await expect(drawer).toContainText('1 من 10')
+  await expect(drawer).toContainText('1 من 11')
 
   await page.keyboard.press('ArrowDown')
-  await expect(drawer).toContainText('2 من 10')
+  await expect(drawer).toContainText('2 من 11')
   await expect(drawer.getByRole('heading', { level: 2 })).toBeFocused()
 
   const tabs = drawer.getByRole('tab')

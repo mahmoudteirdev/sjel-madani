@@ -134,6 +134,20 @@ relative('مريم', 'ناجي', 'محمد', 'ابو طير', 'آمنة', '2004-
 relative('محمد', 'يوسف', 'علي', 'ابو طير', null, '1939-05-01', 7)
 relative('هدى', 'ناجي', 'محمد', 'ابو طير', 'آمنة', '1993-01-14', 31)
 
+// Suspected duplicates (Phase 2, task 11), all fictional, after the design's examples: the second record of three
+// sample people, and one pair with no mother's name.
+const record = (id: string, first: string, father: string, grand: string, family: string, mother: string | null, dob: string, area: string, houseNo: number) => {
+  if (usedIds.has(id)) throw new Error(`demo ID ${id} is already used`)
+  usedIds.add(id)
+  const code = areaCode(area)
+  people.push({ id, first, father, grand, family, mother, dob, gov: areaGov.get(code) ?? null, area: code, hoodNo: 2, houseNo, hood: null, nahia: null })
+}
+record('407551203', 'سجى', 'ناجي', 'محمد', 'ابوطير', 'امنه', '1996-04-12', 'عبسان الكبيرة', 0) // high: name + mother + birth date
+record('402667051', 'محمد', 'سالم', 'احمد', 'الاغا', null, '1979-08-19', 'الرمال', 15) // high: IDs one swap apart, no mother
+record('404229016', 'عائشه', 'محمود', 'خليل', 'ابوسمره', 'رقيه', '1991-10-03', 'الشوكة', 58) // medium: birth date one day apart
+record('403311208', 'علي', 'حسن', 'محمود', 'نصار', null, '1975-05-05', 'جباليا', 3) // medium: no mother, IDs far apart
+record('408876541', 'علي', 'حسن', 'محمود', 'نصار', null, '1975-05-05', 'النصيرات', 11)
+
 const tmp = `${out}.tmp`
 rmSync(tmp, { force: true })
 const db = new DatabaseSync(tmp)

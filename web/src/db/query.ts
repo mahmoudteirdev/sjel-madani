@@ -10,7 +10,7 @@ export type RunSql = (sql: string, params?: SqlValue[]) => Row[]
 export const PAGE_SIZE = 50
 
 /** صيغة الفهرس. ترتفع عند أي تغيير يحتاج إعادة بناء الفهرس؛ المتصفح يرفض الفهرس الأقدم. */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 /** نطاق rid كامل (بلا تصفية) أو نطاق محافظة واحدة من gov_ranges. */
 type Range = [lo: number, hi: number]
@@ -445,4 +445,15 @@ export function getFamily(run: RunSql, rid: number): Family | null {
     household: house ? [rid, ...mates.map(r => r.rid)].map(x => rows.get(x)!) : null,
     links: found.map(x => ({ rel: x.rel, sure: x.sure, sameHouse: x.sameHouse, gender: x.r.g, person: rows.get(x.r.rid)! })),
   }
+}
+
+// ── Suspected duplicates (Phase 2, task 11): computed when the index is built (scripts/build.ts, duplicatePairs) ──
+
+/** One pair, a < b. level: 1 = high, 2 = medium; mother: 1 = same mother's name, 0 = missing on one side. */
+export interface DupRow { a: number; b: number; level: 1 | 2; ids_close: number; mother: number; dob_days: number; id_a: string; id_b: string }
+
+/** Every pair, highest level first (a few thousand rows: the list is filtered and paged in the page). */
+export function dupPairs(run: RunSql): DupRow[] {
+  return run(`SELECT d.a, d.b, d.level, d.ids_close, d.mother, d.dob_days, pa.id AS id_a, pb.id AS id_b
+    FROM dup_pairs d JOIN people pa ON pa.rid = d.a JOIN people pb ON pb.rid = d.b ORDER BY d.level, d.a, d.b`) as unknown as DupRow[]
 }

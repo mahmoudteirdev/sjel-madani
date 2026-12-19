@@ -4,7 +4,7 @@ import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
 import type { Theme } from './theme.ts'
 
-export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family'
+export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups'
 
 interface Props {
   screen: Screen
@@ -17,7 +17,7 @@ interface Props {
 }
 
 // الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
-const LATER = ['التصدير', 'الإدارة', 'الإعدادات']
+const later = (l: string) => <a aria-disabled="true" title="قريبًا">{l}</a>
 
 const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
   : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
@@ -48,7 +48,10 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         {link('home', 'الرئيسية')}
         {link('results', 'المواطنون')}
         {link('employees', 'الموظفون')}
-        {LATER.map(l => <a key={l} aria-disabled="true" title="قريبًا">{l}</a>)}
+        {later('التصدير')}
+        {/* «كشف التكرار» is the only admin page so far; users and roles join it in step 6g. */}
+        {link('dups', 'الإدارة')}
+        {later('الإعدادات')}
       </nav>
       <span style={{ flex: 1 }} />
       {status === null ? (
@@ -80,7 +83,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : 'المواطنون'}</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />

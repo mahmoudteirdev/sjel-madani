@@ -5,6 +5,8 @@ import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
 import { Bulk, type BulkInput } from './screens/Bulk.tsx'
+import { Compare } from './screens/Compare.tsx'
+import { Duplicates, type DupFilter, type Pair } from './screens/Duplicates.tsx'
 import { Employees } from './screens/Employees.tsx'
 import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
 import { Palette } from './screens/Palette.tsx'
@@ -23,7 +25,10 @@ type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlin
 type BulkView = { screen: 'bulk'; step: 'input' | 'results' }
 // back: the results the person was opened from, to return to with their card open.
 type PersonView = { screen: 'household'; rid: number; back: ResultsView } | { screen: 'family'; rid: number; back: ResultsView }
-type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView
+type DupsView = { screen: 'dups'; filter: DupFilter; page: number }
+// queue: the pairs to compare next (from «كشف التكرار»), rids only.
+type CompareView = { screen: 'compare'; a: number; b: number; from: 'dups' | 'results'; queue: Pair[] }
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
 // loads is skipped: it reads the index from disk cold and is slow for that reason alone.
@@ -76,7 +81,7 @@ function App() {
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen) return
-    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : results('', smart))
   }
   const openPerson = (id: string, rid: number) => go({ ...results(id, smart), openRid: rid })
 
@@ -121,7 +126,7 @@ function App() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       <TopBar
-        screen={view.screen}
+        screen={view.screen === 'compare' ? (view.from === 'dups' ? 'dups' : 'results') : view.screen}
         onNavigate={onNavigate}
         status={status}
         lastMs={lastMs}
@@ -152,6 +157,29 @@ function App() {
           input={bulk}
           onInput={setBulk}
           onStep={step => go({ screen: 'bulk', step }, step === 'input' && history.state?.screen === 'bulk')}
+        />
+      ) : view.screen === 'dups' ? (
+        <Duplicates
+          status={status}
+          filter={view.filter}
+          page={view.page}
+          onChange={patch => go({ ...view, ...patch }, true)}
+          onCompare={(pair, queue) => go({ screen: 'compare', ...pair, from: 'dups', queue })}
+        />
+      ) : view.screen === 'compare' ? (
+        <Compare
+          key={`${view.a}|${view.b}`}
+          status={status}
+          a={view.a}
+          b={view.b}
+          from={view.from}
+          // The compare screen is always opened on top of the list or the results: going back returns there.
+          onBack={() => history.back()}
+          onDone={() => {
+            const [next, ...rest] = view.queue
+            if (next) go({ ...view, ...next, queue: rest }, true)
+            else history.back()
+          }}
         />
       ) : view.screen === 'household' || view.screen === 'family' ? (
         (() => {
@@ -207,6 +235,7 @@ function App() {
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
           onPersonPage={(screen, rid) => go({ screen, rid, back: { ...view, openRid: rid } })}
           onBulk={() => onNavigate('bulk')}
+          onCompare={(a, b) => go({ screen: 'compare', a, b, from: 'results', queue: [] })}
         />
       )}
       <Palette

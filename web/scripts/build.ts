@@ -78,6 +78,10 @@ CREATE TABLE vocab(mode INTEGER NOT NULL, tok TEXT NOT NULL, id INTEGER NOT NULL
 CREATE TABLE suggest_vocab(tok TEXT PRIMARY KEY, display TEXT NOT NULL, ord INTEGER NOT NULL) WITHOUT ROWID;
 -- Gender of a first name, from how the registry uses it: as a mother's name (f) or as a father's or
 -- grandfather's name (m), when one use outnumbers the other 9 to 1. Names not listed are unclear.
+-- Suspected duplicates (Phase 2, task 11), a < b. level: 1 = high, 2 = medium. ids_close: the IDs differ in one digit
+-- or one adjacent swap. mother: 1 = same mother's name, 0 = missing on one side. dob_days: birth-date difference.
+CREATE TABLE dup_pairs(a INTEGER NOT NULL, b INTEGER NOT NULL, level INTEGER NOT NULL, ids_close INTEGER NOT NULL,
+  mother INTEGER NOT NULL, dob_days INTEGER NOT NULL, PRIMARY KEY(a, b)) WITHOUT ROWID;
 CREATE TABLE name_gender(name TEXT PRIMARY KEY, g TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE names USING fts5(t, content='', columnsize=0, detail=none, tokenize='ascii');
 `
@@ -90,6 +94,62 @@ CREATE INDEX suggest_vocab_len ON suggest_vocab(length(tok), ord);
 CREATE INDEX employees_eid ON employees(eid);
 CREATE INDEX employees_id ON employees(id);
 `
+
+// ── Suspected duplicates (decided 2026-12-19). Names are compared after normalize(), all four parts.
+//   high:   same name + mother + birth date; or same name + birth date, mother missing, IDs close.
+//   medium: same name + birth date, mother missing, IDs far apart; or same name + mother, birth dates < a year apart.
+// Two different mothers' names never make a pair. Groups larger than DUP_GROUP_MAX are skipped (a name too common
+// to say anything; the real registry has none above 4).
+export interface DupPair { a: number; b: number; level: 1 | 2; idsClose: boolean; mother: boolean; dobDays: number }
+type DupPerson = Pick<SourcePerson, 'id' | 'first' | 'father' | 'grand' | 'family' | 'mother' | 'dob'>
+const DUP_GROUP_MAX = 50
+const DAY_MS = 86_400_000
+
+/** The IDs differ in exactly one digit, or in one swap of two neighbouring digits. */
+export function idsClose(a: string, b: string): boolean {
+  if (a.length !== b.length || a === b) return false
+  const d: number[] = []
+  for (let i = 0; i < a.length && d.length < 3; i++) if (a[i] !== b[i]) d.push(i)
+  return d.length === 1 || (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]])
+}
+
+/** Pairs of people[i] (by index), reported with rid(i). */
+export function duplicatePairs(people: readonly DupPerson[], rid: (i: number) => number): DupPair[] {
+  const byNameDob = new Map<string, number[]>()
+  const byNameMother = new Map<string, number[]>()
+  const push = (m: Map<string, number[]>, k: string, i: number) => { const a = m.get(k); if (a) a.push(i); else m.set(k, [i]) }
+  people.forEach((p, i) => {
+    if (!p.first || !p.father || !p.grand || !p.family || !p.dob) return
+    const n = [p.first, p.father, p.grand, p.family].map(x => normalize(x)).join('|')
+    push(byNameDob, `${n}#${p.dob}`, i)
+    const m = normalize(p.mother)
+    if (m) push(byNameMother, `${n}#${m}`, i)
+  })
+  const out = new Map<string, DupPair>()
+  const add = (i: number, j: number, level: 1 | 2, mother: boolean) => {
+    const [x, y] = rid(i) < rid(j) ? [i, j] : [j, i]
+    const key = `${rid(x)}|${rid(y)}`
+    if (out.has(key)) return
+    const a = people[x], b = people[y]
+    out.set(key, { a: rid(x), b: rid(y), level, idsClose: idsClose(a.id, b.id), mother, dobDays: Math.round(Math.abs(Date.parse(a.dob!) - Date.parse(b.dob!)) / DAY_MS) })
+  }
+  const pairs = (m: Map<string, number[]>, fn: (i: number, j: number) => void) => {
+    for (const g of m.values()) {
+      if (g.length < 2 || g.length > DUP_GROUP_MAX) continue
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) fn(g[i], g[j])
+    }
+  }
+  pairs(byNameDob, (i, j) => {
+    const mi = normalize(people[i].mother), mj = normalize(people[j].mother)
+    if (mi && mj) { if (mi === mj) add(i, j, 1, true) }
+    else add(i, j, idsClose(people[i].id, people[j].id) ? 1 : 2, false)
+  })
+  pairs(byNameMother, (i, j) => {
+    const a = people[i].dob!, b = people[j].dob!
+    if (a !== b && Math.abs(Date.parse(a) - Date.parse(b)) <= 366 * DAY_MS) add(i, j, 2, true)
+  })
+  return [...out.values()].sort((p, q) => p.level - q.level || p.a - q.a || p.b - q.b)
+}
 
 const clean = (s: string | null | undefined): string | null => {
   const t = String(s ?? '').trim().replace(/\s+/g, ' ')
@@ -139,10 +199,12 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
   const asMother = new Map<string, number>()
   const asFather = new Map<string, number>()
   const bump = (m: Map<string, number>, k: string | null) => { if (k) m.set(k, (m.get(k) ?? 0) + 1) }
+  const ridOf = new Int32Array(all.length)
   let rid = 0
   for (const i of order) {
     const p = all[i]
     rid++
+    ridOf[i] = rid
     const range = ranges.get(p.gov)
     if (range) range[1] = rid
     else ranges.set(p.gov, [rid, rid])
@@ -187,6 +249,10 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
       e.dob, clean(e.birthplace), clean(e.gender), clean(e.mother), clean(e.marital), e.children, clean(e.spouse),
       clean(e.address), clean(e.job), clean(e.grade), e.start, clean(e.workplace), s.person, link)
   })
+
+  log('duplicates')
+  const insDup = db.prepare('INSERT INTO dup_pairs VALUES (?, ?, ?, ?, ?, ?)')
+  for (const d of duplicatePairs(all, i => ridOf[i])) insDup.run(d.a, d.b, d.level, d.idsClose ? 1 : 0, d.mother ? 1 : 0, d.dobDays)
 
   const insGender = db.prepare('INSERT INTO name_gender VALUES (?, ?)')
   for (const name of new Set([...asMother.keys(), ...asFather.keys()])) {

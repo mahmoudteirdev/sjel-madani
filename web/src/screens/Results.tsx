@@ -1,6 +1,6 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, CircleAlert, ListChecks, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, CircleAlert, GitCompare, ListChecks, Search, SearchX, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
@@ -45,6 +45,8 @@ interface Props {
   /** Opens the household or family links page of a person (Phase 2, task 8). */
   onPersonPage: (page: PersonPage, rid: number) => void
   onBulk: () => void
+  /** Compare two selected people (Phase 2, task 11). */
+  onCompare: (a: number, b: number) => void
   /** Opens this person's card once the results arrive (from the command palette). */
   openRid?: number
 }
@@ -87,6 +89,15 @@ export function Results(p: Props) {
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
+
+  // Up to two people picked for «مقارنة»; kept across pages and filters of the same search.
+  const [picked, setPicked] = useState<{ rid: number; name: string }[]>([])
+  const pick = (row: PersonRow) => setPicked(ps => ps.some(x => x.rid === row.rid) ? ps.filter(x => x.rid !== row.rid)
+    : ps.length < 2 ? [...ps, { rid: row.rid, name: [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ') }] : ps)
+  const pickProps = (row: PersonRow) => {
+    const on = picked.some(x => x.rid === row.rid)
+    return { picked: on, pickDisabled: !on && picked.length >= 2, onPick: () => pick(row) }
+  }
 
   const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
 
@@ -190,11 +201,22 @@ export function Results(p: Props) {
                 </div>
               )}
             </div>
+            {picked.length > 0 && (
+              <div className="results-pickbar" role="region" aria-label="المقارنة">
+                <span className="body-sm" style={{ flex: '1 1 200px' }}>
+                  {picked.length === 1 ? <>تم تحديد <b>{picked[0].name}</b>. حدّد شخصًا آخر للمقارنة.</> : <>تم تحديد شخصين للمقارنة.</>}
+                </span>
+                <button type="button" className="sm-btn sm-btn--sm sm-btn--primary" disabled={picked.length !== 2} onClick={() => p.onCompare(picked[0].rid, picked[1].rid)}>
+                  <GitCompare size={14} {...ic} />مقارنة
+                </button>
+                <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" onClick={() => setPicked([])}>إلغاء التحديد</button>
+              </div>
+            )}
             {phone ? (
               <ul className="sm-cards results-cards" aria-busy={!res}>
                 {res
                   ? res.people.map((row, i) => (
-                    <Card key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />
+                    <Card key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} {...pickProps(row)} />
                   ))
                   : Array.from({ length: 5 }, (_, i) => (
                     <li key={i} className="sm-rcard" aria-hidden="true">
@@ -209,6 +231,7 @@ export function Results(p: Props) {
               <table className={`sm-table${p.density === 'compact' ? ' sm-table--compact' : ''}`} aria-busy={!res}>
                 <thead>
                   <tr>
+                    <th scope="col"><span className="sm-sr">تحديد للمقارنة</span></th>
                     <th scope="col">رقم الهوية</th>
                     <th scope="col">الاسم الكامل</th>
                     <th scope="col">اسم الأم</th>
@@ -221,11 +244,11 @@ export function Results(p: Props) {
                 <tbody>
                   {res
                     ? res.people.map((row, i) => (
-                      <Row key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />
+                      <Row key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} {...pickProps(row)} />
                     ))
                     : Array.from({ length: 8 }, (_, i) => (
                       <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
-                        {[90, 220, 60, 80, 70, 90, 40].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
+                        {[18, 90, 220, 60, 80, 70, 90, 40].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
                       </tr>
                     ))}
                 </tbody>
@@ -260,14 +283,26 @@ export function Results(p: Props) {
 type ItemProps = {
   row: PersonRow; query: string; smart: boolean; selected: boolean
   onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
+  picked: boolean; pickDisabled: boolean; onPick: () => void
+}
+
+/** The checkbox that picks a person for «مقارنة». Clicking it never opens the card. */
+function PickBox({ row, picked, pickDisabled, onPick }: Pick<ItemProps, 'row' | 'picked' | 'pickDisabled' | 'onPick'>) {
+  const name = [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ')
+  return (
+    <label className="results-pickcell" onClick={e => e.stopPropagation()} title={pickDisabled ? 'يمكن مقارنة شخصين فقط' : undefined}>
+      <input type="checkbox" className="results-pick" checked={picked} disabled={pickDisabled} onChange={onPick} aria-label={`تحديد ${name || formatId(row.id)} للمقارنة`} />
+    </label>
+  )
 }
 
 const employee = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
 
-function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
   return (
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
     <tr aria-selected={selected || undefined} onClick={onOpen}>
+      <td><PickBox row={row} {...pick} /></td>
       <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span></td>
       <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
       <td>{row.mother ?? <Missing />}</td>
@@ -280,7 +315,7 @@ function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
 }
 
 /** Phone layout of one result, as in the step 8 design, plus a copy button next to the ID. */
-function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
   const place = [row.gov, row.area].filter(Boolean).join(' · ')
   return (
     <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={onOpen}>
@@ -290,6 +325,7 @@ function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
           <span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span>
         </div>
         {row.eid && employee}
+        <PickBox row={row} {...pick} />
       </div>
       <div className="sm-rcard__meta">
         <span>الأم: {row.mother ?? <Missing />}</span>
