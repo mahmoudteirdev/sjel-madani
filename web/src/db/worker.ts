@@ -1,7 +1,7 @@
 // سجل مدني · عامل قاعدة البيانات. SQLite (WASM) على OPFS عبر opfs-sahpool:
 // لا يحتاج ترويسات COOP/COEP، وأسرع من opfs العادي. كل الاستعلامات تعمل هنا خارج الخيط الرئيسي.
 import sqlite3InitModule, { type OpfsSAHPoolDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm'
-import { findEmployees, findPeople, getEmployee, getPeople, getStats, govCounts, householdPage, loadEmployees, lookupIds, SCHEMA_VERSION, type EmployeeIndex, type RunSql, type SqlValue } from './query.ts'
+import { findEmployees, findPeople, getEmployee, getPeople, getStats, govCounts, householdPage, getFamily, loadEmployees, lookupIds, SCHEMA_VERSION, type EmployeeIndex, type RunSql, type SqlValue } from './query.ts'
 import type { Request, Response, Status } from './protocol.ts'
 
 // خانتان للفهرس: التحديث يُستورد في الخانة الفارغة بينما تبقى الحالية مفتوحة للبحث (المواصفات: «البحث
@@ -129,6 +129,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
       return { ...findEmployees(employees, req.query, { smart: req.smart, unlinked: req.unlinked, offset: req.offset }), ms: performance.now() - t }
     }
     case 'employee': return getEmployee(run, req.rid)
+    case 'family': return getFamily(run, req.rid)
     case 'lookupIds': {
       const t = performance.now()
       return { people: lookupIds(run, req.ids), ms: performance.now() - t }

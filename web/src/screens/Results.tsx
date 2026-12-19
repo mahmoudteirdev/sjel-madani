@@ -14,7 +14,7 @@ import { Empty, Pager } from '../ui/Pager.tsx'
 import { useRowSelection } from '../ui/useRowSelection.ts'
 import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
-import { PersonDrawer } from './PersonDrawer.tsx'
+import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -42,6 +42,8 @@ interface Props {
   onHome: () => void
   /** Opens an employee (by employee number) in the employees directory. */
   onOpenEmployee: (eid: string) => void
+  /** Opens the household or family links page of a person (Phase 2, task 8). */
+  onPersonPage: (page: PersonPage, rid: number) => void
   onBulk: () => void
   /** Opens this person's card once the results arrive (from the command palette). */
   openRid?: number
@@ -245,6 +247,7 @@ export function Results(p: Props) {
             onNext={open < res.people.length - 1 ? () => select(open + 1) : null}
             onClose={close}
             onOpenEmployee={p.onOpenEmployee}
+            onPage={p.onPersonPage}
           />
         </>
       )}

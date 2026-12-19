@@ -42,10 +42,10 @@ test('task 5: update the index, then page through the household', async ({ ready
   await page.getByRole('button', { name: 'سجى ناجي محمد ابو طير' }).click()
   const tab = drawer(page).getByRole('tab', { name: /سكان المنزل/ })
   await tab.click()
-  await expect(tab).toHaveText(/33/)
+  await expect(tab).toHaveText(/35/)
   await expect(drawer(page).locator('.sm-li')).toHaveCount(20)
   await drawer(page).getByRole('button', { name: 'الصفحة التالية من سكان المنزل' }).click()
-  await expect(drawer(page).locator('.sm-li')).toHaveCount(13)
+  await expect(drawer(page).locator('.sm-li')).toHaveCount(15)
 })
 
 test('search validation: empty query and a too-short ID explain the problem', async ({ ready: page }) => {

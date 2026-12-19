@@ -55,7 +55,7 @@ test('employees, «show all» and the go-to keys', async ({ ready: page }) => {
 
 test('empty palette shows recent searches; the scope chips narrow the list', async ({ ready: page }) => {
   await search(page, 'سجى ناجي ابو طير')
-  await expect(page.locator('.sm-toolbar__count')).toContainText('نتيجة')
+  await expect(page.locator('.sm-toolbar__count')).toContainText(/نتيجة|نتائج/) // results are in
   await open(page)
   await expect(palette(page).getByRole('group', { name: 'عمليات البحث الأخيرة' })).toContainText('سجى ناجي ابو طير')
 

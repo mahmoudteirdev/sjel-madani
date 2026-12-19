@@ -1,6 +1,6 @@
 // درج بطاقة الشخص (الويب): الشريط، الرأس، الربط الوظيفي، ثلاثة تبويبات، والتذييل.
 // النسخ والطباعة ليسا هنا بعد: النسخ في الخطوة 4d، والطباعة في المرحلة 2 (لها قواعدها).
-import { Briefcase, Calendar, ChevronLeft, ChevronRight, Copy, Home, IdCard, MapPin } from 'lucide-react'
+import { Briefcase, Calendar, ChevronLeft, ChevronRight, Copy, Home, IdCard, MapPin, Network } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
@@ -18,12 +18,16 @@ interface Props extends DrawerNav {
   person: PersonRow
   /** Opens the linked employee in the employees directory. */
   onOpenEmployee: (eid: string) => void
+  /** Opens the household page or the family links page (Phase 2, task 8). */
+  onPage: (page: PersonPage, rid: number) => void
 }
+
+export type PersonPage = 'household' | 'family'
 
 export function PersonDrawer(p: Props) {
   return (
     <DrawerShell label="تفاصيل المواطن" crumb="نتائج البحث" {...p}>
-      <Card key={p.person.rid} person={p.person} onOpenEmployee={p.onOpenEmployee} />
+      <Card key={p.person.rid} person={p.person} onOpenEmployee={p.onOpenEmployee} onPage={page => p.onPage(page, p.person.rid)} />
     </DrawerShell>
   )
 }
@@ -36,7 +40,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 ]
 
 /** محتوى البطاقة لشخص واحد. يُعاد إنشاؤه عند التنقل، فيعود التبويب إلى «الهوية» وينتقل التركيز إلى الاسم. */
-function Card({ person, onOpenEmployee }: { person: PersonRow; onOpenEmployee: (eid: string) => void }) {
+function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmployee: (eid: string) => void; onPage: (page: PersonPage) => void }) {
   const [tab, setTab] = useState<Tab>('identity')
   const [offset, setOffset] = useState(0)
   const [household, setHousehold] = useState<{ offset: number; page: HouseholdPage } | null>(null)
@@ -144,7 +148,7 @@ function Card({ person, onOpenEmployee }: { person: PersonRow; onOpenEmployee: (
             </dl>
           </section>
         ) : (
-          <Household page={hh} loading={hhLoading} offset={offset} onOffset={setOffset} />
+          <Household page={hh} loading={hhLoading} offset={offset} onOffset={setOffset} onPage={onPage} />
         )}
       </div>
 
@@ -154,6 +158,9 @@ function Card({ person, onOpenEmployee }: { person: PersonRow; onOpenEmployee: (
         </button>
         <button type="button" className="sm-btn" onClick={() => { setTab('household'); tabRefs.current[2]?.focus() }}>
           <Home size={16} {...ic} />سكان المنزل
+        </button>
+        <button type="button" className="sm-btn" onClick={() => onPage('family')}>
+          <Network size={16} {...ic} />روابط العائلة
         </button>
       </div>
     </>
@@ -169,21 +176,28 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-function Household({ page, loading, offset, onOffset }: {
-  page: HouseholdPage | undefined; loading: boolean; offset: number; onOffset: (n: number) => void
+function Household({ page, loading, offset, onOffset, onPage }: {
+  page: HouseholdPage | undefined; loading: boolean; offset: number; onOffset: (n: number) => void; onPage: (page: PersonPage) => void
 }) {
+  const pages = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+      {page?.complete && <button type="button" className="sm-btn sm-btn--sm" onClick={() => onPage('household')}><Home size={14} {...ic} />صفحة سكان المنزل</button>}
+      <button type="button" className="sm-btn sm-btn--sm" onClick={() => onPage('family')}><Network size={14} {...ic} />روابط العائلة</button>
+    </div>
+  )
   if (!page) {
     return <div style={{ display: 'grid', gap: 'var(--space-3)' }}>{[0, 1, 2].map(i => <span key={i} className="sm-skel" style={{ width: `${80 - i * 15}%` }} />)}</div>
   }
   if (!page.complete) {
-    return <p className="body-sm" style={{ margin: 0, color: 'var(--ink-muted)' }}>رقم المنزل غير مسجّل، فلا يمكن عرض سكان المنزل.</p>
+    return <>{pages}<p className="body-sm" style={{ margin: 0, color: 'var(--ink-muted)' }}>رقم المنزل غير مسجّل، فلا يمكن عرض سكان المنزل.</p></>
   }
   if (page.total === 0) {
-    return <p className="body-sm" style={{ margin: 0, color: 'var(--ink-muted)' }}>لا يوجد سكان آخرون مسجّلون في هذا المنزل.</p>
+    return <>{pages}<p className="body-sm" style={{ margin: 0, color: 'var(--ink-muted)' }}>لا يوجد سكان آخرون مسجّلون في هذا المنزل.</p></>
   }
   const to = Math.min(page.total, offset + HOUSEHOLD_PAGE)
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }} aria-busy={loading}>
+      {pages}
       <h3 className="sm-section-title" style={{ margin: 0 }}>نفس المنطقة ورقم الحي ورقم المنزل</h3>
       <div className="sm-list" style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', opacity: loading ? 0.6 : 1 }}>
         {page.people.map(m => (

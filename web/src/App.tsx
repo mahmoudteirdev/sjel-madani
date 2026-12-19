@@ -6,6 +6,7 @@ import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
 import { Bulk, type BulkInput } from './screens/Bulk.tsx'
 import { Employees } from './screens/Employees.tsx'
+import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
 import { Palette } from './screens/Palette.tsx'
 import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
@@ -20,7 +21,9 @@ type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: G
 type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlinked: boolean; page: number; openRid?: number }
 // The bulk list itself stays in App state, never in the history state (it is a list of IDs).
 type BulkView = { screen: 'bulk'; step: 'input' | 'results' }
-type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView
+// back: the results the person was opened from, to return to with their card open.
+type PersonView = { screen: 'household'; rid: number; back: ResultsView } | { screen: 'family'; rid: number; back: ResultsView }
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
 // loads is skipped: it reads the index from disk cold and is slow for that reason alone.
@@ -75,6 +78,7 @@ function App() {
     if (s === view.screen) return
     go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : results('', smart))
   }
+  const openPerson = (id: string, rid: number) => go({ ...results(id, smart), openRid: rid })
 
   const onSearch = (query: string, mode: boolean) => {
     setSmart(mode)
@@ -149,6 +153,21 @@ function App() {
           onInput={setBulk}
           onStep={step => go({ screen: 'bulk', step }, step === 'input' && history.state?.screen === 'bulk')}
         />
+      ) : view.screen === 'household' || view.screen === 'family' ? (
+        (() => {
+          const Screen = view.screen === 'household' ? HouseholdScreen : FamilyScreen
+          return (
+            <Screen
+              key={`${view.screen}|${view.rid}`}
+              status={status}
+              rid={view.rid}
+              onResults={() => go(view.back)}
+              onOpenPerson={openPerson}
+              onHousehold={() => go({ ...view, screen: 'household' })}
+              onFamily={() => go({ ...view, screen: 'family' })}
+            />
+          )
+        })()
       ) : view.screen === 'employees' ? (
         <Employees
           key={`${view.query}|${view.smart}`}
@@ -186,6 +205,7 @@ function App() {
           onResult={onResult}
           onHome={() => go({ screen: 'home' })}
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
+          onPersonPage={(screen, rid) => go({ screen, rid, back: { ...view, openRid: rid } })}
           onBulk={() => onNavigate('bulk')}
         />
       )}
@@ -198,7 +218,7 @@ function App() {
         recent={recent}
         onSearch={onSearch}
         onSearchEmployees={onSearchEmployees}
-        onOpenPerson={(id, rid) => go({ ...results(id, smart), openRid: rid })}
+        onOpenPerson={openPerson}
         onOpenEmployee={(query, rid) => go({ ...employees(query, smart), openRid: rid })}
         onNavigate={onNavigate}
         onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}

@@ -10,7 +10,7 @@ export type RunSql = (sql: string, params?: SqlValue[]) => Row[]
 export const PAGE_SIZE = 50
 
 /** صيغة الفهرس. ترتفع عند أي تغيير يحتاج إعادة بناء الفهرس؛ المتصفح يرفض الفهرس الأقدم. */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /** نطاق rid كامل (بلا تصفية) أو نطاق محافظة واحدة من gov_ranges. */
 type Range = [lo: number, hi: number]
@@ -314,4 +314,135 @@ export function getEmployee(run: RunSql, rid: number): EmployeeDetail | null {
   const personRid = e.person ?? (e.link === 'name-mismatch' ? run('SELECT rid FROM people WHERE id = ? LIMIT 1', [e.id])[0]?.rid : null)
   const { person: _, ...employee } = e
   return { employee: employee as unknown as EmployeeDetail['employee'], person: personRid ? getPeople(run, [Number(personRid)])[0] ?? null : null }
+}
+
+// ── Family links (Phase 2, task 8): inferred from names, never a field of the registry ──
+// Rules (decided 2026-12-19): «مؤكد» needs the same house; matches elsewhere are «محتمل».
+//   father: his first = my father, his father = my grandfather, same family, 15+ years older.
+//           Same house → sure (if he is the only one); elsewhere → maybe, only with 1–5 candidates.
+//   mother: same house only (only her first name is known): first = my mother's name, 15+ years
+//           older. Sure when my father is found in the house too.
+//   siblings: same father, grandfather, family and mother. Same house → sure; elsewhere → maybe.
+//   grandfather (father's side): always maybe. Children: the reverse of the parent rules.
+
+export type Gender = 'm' | 'f' | null
+export type Relation = 'grandfather' | 'father' | 'mother' | 'sibling' | 'child'
+export interface FamilyLink { rel: Relation; sure: boolean; sameHouse: boolean; gender: Gender; person: PersonRow }
+export interface Family {
+  person: PersonRow
+  gender: Gender
+  /** Everyone in the house, the person included; null when the house number is missing. */
+  household: PersonRow[] | null
+  links: FamilyLink[]
+}
+
+/** Candidates elsewhere: shown only when there are at most this many. */
+export const FAMILY_MAX = 5
+/** Name-index matches read for one lookup elsewhere; above this the names are too common to say anything. */
+const ANYWHERE_MAX = 5000
+const YEAR_MS = 365.25 * 24 * 3600 * 1000
+
+interface Raw {
+  rid: number; first: string | null; father: string | null; grand: string | null; family: string | null
+  mother: string | null; dob: string | null; area: number | null; hood_no: number | null; house_no: number | null; g: Gender
+}
+const RAW = `SELECT p.rid, p.first, p.father, p.grand, p.family, p.mother, p.dob, p.area, p.hood_no, p.house_no, ng.g
+  FROM people p LEFT JOIN name_gender ng ON ng.name = p.first`
+const raws = (run: RunSql, where: string, params: SqlValue[]) => run(`${RAW} WHERE ${where}`, params) as unknown as Raw[]
+
+/** a is at least `years` older than b (unknown birth dates do not rule anyone out). */
+const older = (a: Raw, b: Raw, years: number) => !a.dob || !b.dob || (Date.parse(b.dob) - Date.parse(a.dob)) / YEAR_MS >= years
+
+/** People anywhere whose name holds these three parts (through the name index), filtered exactly by `test`. */
+function anywhere(run: RunSql, parts: (string | null)[], test: (r: Raw) => boolean): Raw[] {
+  const m = nameMatch(run, parts.join(' '), false)
+  if (m === null) return []
+  const rids = run('SELECT rowid AS rid FROM names WHERE names MATCH ? LIMIT ?', [m, ANYWHERE_MAX + 1]).map(r => Number(r.rid))
+  if (rids.length > ANYWHERE_MAX) return []
+  const out: Raw[] = []
+  for (let i = 0; i < rids.length; i += 500) {
+    const chunk = rids.slice(i, i + 500)
+    out.push(...raws(run, `p.rid IN (${chunk.map(() => '?').join(',')})`, chunk).filter(test))
+  }
+  return out
+}
+
+export function getFamily(run: RunSql, rid: number): Family | null {
+  const [p] = raws(run, 'p.rid = ?', [rid])
+  if (!p) return null
+  const house = (p.house_no ?? 0) > 0 && p.area !== null && p.hood_no !== null
+  const mates = house
+    ? raws(run, 'p.area = ? AND p.hood_no = ? AND p.house_no = ? AND p.house_no > 0 AND p.rid <> ? ORDER BY p.dob, p.rid', [p.area, p.hood_no, p.house_no, rid])
+    : []
+  const found: { rel: Relation; sure: boolean; sameHouse: boolean; r: Raw }[] = []
+  const seen = new Set<number>([rid])
+  const add = (rel: Relation, sure: boolean, sameHouse: boolean, list: Raw[]) => {
+    for (const r of list) if (!seen.has(r.rid)) { seen.add(r.rid); found.push({ rel, sure, sameHouse, r }) }
+  }
+  const inHouse = new Set(mates.map(r => r.rid))
+
+  // Father, then grandfather (needs the father's own father's name, so only with one father found).
+  let father: Raw | null = null
+  if (p.father && p.grand && p.family) {
+    const isFather = (r: Raw) => r.rid !== rid && r.first === p.father && r.father === p.grand && r.family === p.family && r.g !== 'f' && older(r, p, 15)
+    const here = mates.filter(isFather)
+    if (here.length === 1) { father = here[0]; add('father', true, true, here) }
+    else if (here.length > 1) add('father', false, true, here.slice(0, FAMILY_MAX))
+    else {
+      const away = anywhere(run, [p.father, p.grand, p.family], isFather)
+      if (away.length === 1) father = away[0]
+      if (away.length <= FAMILY_MAX) add('father', false, false, away)
+    }
+  }
+  if (p.grand && p.family) {
+    const f = father
+    const isGrand = (r: Raw) => r.rid !== rid && r.first === p.grand && r.family === p.family && r.g !== 'f' && older(r, p, 30)
+      && (!f || (r.rid !== f.rid && (!f.grand || r.father === f.grand) && older(r, f, 15)))
+    const here = mates.filter(isGrand)
+    if (here.length) add('grandfather', false, true, here.slice(0, FAMILY_MAX))
+    else if (f?.grand) {
+      const away = anywhere(run, [p.grand, f.grand, p.family], isGrand)
+      if (away.length <= FAMILY_MAX) add('grandfather', false, false, away)
+    }
+  }
+
+  // Mother: in the house only.
+  if (p.mother) {
+    const here = mates.filter(r => r.first === p.mother && r.g !== 'm' && r.rid !== father?.rid && older(r, p, 15))
+    if (here.length === 1) add('mother', father !== null && inHouse.has(father.rid), true, here)
+    else add('mother', false, true, here.slice(0, FAMILY_MAX))
+  }
+
+  // Siblings: same father, grandfather, family; the mother's name decides sure / maybe.
+  if (p.father && p.grand && p.family) {
+    const isSib = (r: Raw) => r.rid !== rid && r.father === p.father && r.grand === p.grand && r.family === p.family
+    const here = mates.filter(isSib)
+    add('sibling', true, true, here.filter(r => p.mother && r.mother === p.mother))
+    add('sibling', false, true, here.filter(r => !p.mother || !r.mother)) // a missing mother's name: cannot be sure
+    if (p.mother) add('sibling', false, false, anywhere(run, [p.father, p.grand, p.family], r => isSib(r) && r.mother === p.mother && !inHouse.has(r.rid)))
+  }
+
+  // Children, as the father (their father = me, their grandfather = my father, same family) …
+  if (p.first && p.father && p.family && p.g !== 'f') {
+    const isChild = (r: Raw) => r.rid !== rid && r.father === p.first && r.grand === p.father && r.family === p.family && older(p, r, 15)
+    add('child', true, true, mates.filter(isChild))
+    const away = anywhere(run, [p.first, p.father, p.family], r => isChild(r) && !inHouse.has(r.rid))
+    if (away.length <= FAMILY_MAX) add('child', false, false, away)
+  }
+  // … and as the mother (house only): sure when the child's father is found in the house too.
+  if (p.first && p.g !== 'm' && house) {
+    const everyone = [p, ...mates]
+    const hasFather = (c: Raw) => everyone.some(r => r.first === c.father && r.father === c.grand && r.family === c.family && older(r, c, 15))
+    const kids = mates.filter(r => r.mother === p.first && older(p, r, 15))
+    add('child', true, true, kids.filter(hasFather))
+    add('child', false, true, kids.filter(r => !hasFather(r)))
+  }
+
+  const rows = new Map(getPeople(run, [rid, ...mates.map(r => r.rid), ...found.map(x => x.r.rid)].filter((x, i, a) => a.indexOf(x) === i)).map(r => [r.rid, r]))
+  return {
+    person: rows.get(rid)!,
+    gender: p.g,
+    household: house ? [rid, ...mates.map(r => r.rid)].map(x => rows.get(x)!) : null,
+    links: found.map(x => ({ rel: x.rel, sure: x.sure, sameHouse: x.sameHouse, gender: x.r.g, person: rows.get(x.r.rid)! })),
+  }
 }

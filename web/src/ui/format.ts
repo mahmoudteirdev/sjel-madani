@@ -30,6 +30,13 @@ export function employeesCount(n: number): string {
   return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'موظفين' : 'موظفًا'}`
 }
 
+/** «شخص واحد مسجّل»، «شخصان مسجّلان»، «6 مسجّلين»، «36 مسجّلًا» (سكان منزل). */
+export function residents(n: number): string {
+  if (n === 1) return 'شخص واحد مسجّل'
+  if (n === 2) return 'شخصان مسجّلان'
+  return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'مسجّلين' : 'مسجّلًا'}`
+}
+
 /** العمر من تاريخ ميلاد YYYY-MM-DD: «30 سنة»، «سنتان»، «3 سنوات». null إن كان التاريخ غير صالح أو في المستقبل. */
 export function age(dob: string, now = new Date()): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob)

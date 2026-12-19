@@ -76,6 +76,9 @@ CREATE TABLE employees(
 );
 CREATE TABLE vocab(mode INTEGER NOT NULL, tok TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY(mode, tok)) WITHOUT ROWID;
 CREATE TABLE suggest_vocab(tok TEXT PRIMARY KEY, display TEXT NOT NULL, ord INTEGER NOT NULL) WITHOUT ROWID;
+-- Gender of a first name, from how the registry uses it: as a mother's name (f) or as a father's or
+-- grandfather's name (m), when one use outnumbers the other 9 to 1. Names not listed are unclear.
+CREATE TABLE name_gender(name TEXT PRIMARY KEY, g TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE names USING fts5(t, content='', columnsize=0, detail=none, tokenize='ascii');
 `
 
@@ -133,6 +136,9 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
 
   const insPerson = db.prepare('INSERT INTO people VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   const insName = db.prepare('INSERT INTO names(rowid, t) VALUES (?, ?)')
+  const asMother = new Map<string, number>()
+  const asFather = new Map<string, number>()
+  const bump = (m: Map<string, number>, k: string | null) => { if (k) m.set(k, (m.get(k) ?? 0) + 1) }
   let rid = 0
   for (const i of order) {
     const p = all[i]
@@ -162,6 +168,9 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
         emp ??= i + 1
       }
     }
+    bump(asMother, clean(p.mother))
+    bump(asFather, clean(p.father))
+    bump(asFather, clean(p.grand))
     insPerson.run(rid, id, clean(p.first), clean(p.father), clean(p.grand), clean(p.family), clean(p.mother),
       p.dob, p.gov, p.area, p.hoodNo, p.houseNo, clean(p.hood), p.nahia, emp)
     if (rid % 250_000 === 0) log(`people: ${rid}`)
@@ -178,6 +187,14 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
       e.dob, clean(e.birthplace), clean(e.gender), clean(e.mother), clean(e.marital), e.children, clean(e.spouse),
       clean(e.address), clean(e.job), clean(e.grade), e.start, clean(e.workplace), s.person, link)
   })
+
+  const insGender = db.prepare('INSERT INTO name_gender VALUES (?, ?)')
+  for (const name of new Set([...asMother.keys(), ...asFather.keys()])) {
+    const f = asMother.get(name) ?? 0
+    const m = asFather.get(name) ?? 0
+    if (m > 9 * f) insGender.run(name, 'm')
+    else if (f > 9 * m) insGender.run(name, 'f')
+  }
 
   const insVocab = db.prepare('INSERT INTO vocab VALUES (?, ?, ?)')
   vocabIds.forEach((m, mode) => { for (const [t, v] of m) insVocab.run(mode, t, v) })

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -337,5 +337,59 @@ describe('bulk ID lookup', () => {
     expect(rows).toHaveLength(1100)
     expect(new Set(rows.map(r => r.id)).size).toBe(1100)
     expect(lookupIds(run, [])).toEqual([])
+  })
+})
+
+describe('family links', () => {
+  const house = { gov: 1, area: 1, hoodNo: 2, houseNo: 5 }
+  const elsewhere = { gov: 1, area: 1, hoodNo: 2, houseNo: 9 }
+  const people = [
+    /* 1 X   */ person({ id: '410000001', first: 'سجى', father: 'خليل', grand: 'سالم', family: 'نصار', mother: 'هدى', dob: '1996-04-12', ...house }),
+    /* 2 F   */ person({ id: '410000002', first: 'خليل', father: 'سالم', grand: 'يوسف', family: 'نصار', mother: 'ليلى', dob: '1968-07-30', ...house }),
+    /* 3 M   */ person({ id: '410000003', first: 'هدى', father: 'علي', grand: 'حسن', family: 'الشاعر', dob: '1972-03-15', ...house }),
+    /* 4 B   */ person({ id: '410000004', first: 'يوسف', father: 'خليل', grand: 'سالم', family: 'نصار', mother: 'هدى', dob: '2003-05-21', ...house }),
+    /* 5 S   */ person({ id: '410000005', first: 'ليلى', father: 'خليل', grand: 'سالم', family: 'نصار', mother: 'هدى', dob: '2011-02-08', ...house }),
+    /* 6 G   */ person({ id: '410000006', first: 'سالم', father: 'يوسف', grand: 'علي', family: 'نصار', dob: '1941-01-01', ...house }),
+    /* 7 --  */ person({ id: '410000007', first: 'علي', father: 'حسن', grand: 'محمود', family: 'نصار', dob: '1990-01-01', ...house }),
+    /* 8 S'  */ person({ id: '410000008', first: 'رنا', father: 'خليل', grand: 'سالم', family: 'نصار', mother: 'هدى', dob: '1999-01-01', ...elsewhere }),
+    /* 9 Y   */ person({ id: '410000009', first: 'عمر', father: 'خليل', grand: 'سالم', family: 'نصار', mother: 'سعاد', dob: '2000-01-01', gov: 1, houseNo: 0 }),
+    // Six men named «محمود حسن الحلبي»: too many candidates for a father elsewhere.
+    ...Array.from({ length: 6 }, (_, i) => person({ id: String(420000000 + i), first: 'محمود', father: 'حسن', grand: 'علي', family: 'الحلبي', dob: '1950-01-01', gov: 1, houseNo: i + 20, area: 1, hoodNo: 3 })),
+    /* Z */ person({ id: '430000000', first: 'نور', father: 'محمود', grand: 'حسن', family: 'الحلبي', mother: 'هدى', dob: '1985-01-01', gov: 1 }),
+  ]
+  const { run } = open({ govs: [[1, 'غزة']], areas: [[1, 'الرمال']], people, employees: [] })
+  const ridOf = (id: string) => Number(run('SELECT rid FROM people WHERE id = ?', [id])[0].rid)
+  const links = (id: string) => getFamily(run, ridOf(id))!.links.map(l => `${l.rel}:${l.person.first}:${l.sure ? 'sure' : 'maybe'}${l.sameHouse ? '' : ':away'}:${l.gender ?? '-'}`).sort()
+
+  it('the selected person: parents, siblings and grandfather, sure only in the same house', () => {
+    expect(links('410000001')).toEqual([
+      'father:خليل:sure:m',
+      'grandfather:سالم:maybe:m',
+      'mother:هدى:sure:f',
+      'sibling:رنا:maybe:away:-',
+      'sibling:ليلى:sure:f',
+      'sibling:يوسف:sure:m',
+    ])
+    const f = getFamily(run, ridOf('410000001'))!
+    expect(f.household!.map(r => r.first)).toEqual(['سجى', 'سالم', 'خليل', 'هدى', 'علي', 'يوسف', 'ليلى'])
+  })
+
+  it('no house number: no household, a father elsewhere is only «محتمل»', () => {
+    const f = getFamily(run, ridOf('410000009'))!
+    expect(f.household).toBeNull()
+    // The single father candidate elsewhere also leads to his father: the grandfather, «محتمل» too.
+    expect(links('410000009')).toEqual(['father:خليل:maybe:away:m', 'grandfather:سالم:maybe:away:m'])
+  })
+
+  it('more than five candidates elsewhere: no father is shown', () => {
+    expect(links('430000000').filter(l => l.startsWith('father'))).toEqual([])
+  })
+
+  it('children: the father sees them sure in the house and «محتمل» elsewhere; the mother needs the father in the house', () => {
+    expect(links('410000002')).toEqual([
+      'child:رنا:maybe:away:-', 'child:سجى:sure:-', 'child:عمر:maybe:away:-', 'child:ليلى:sure:f', 'child:يوسف:sure:m',
+      'father:سالم:sure:m',
+    ])
+    expect(links('410000003')).toEqual(['child:سجى:sure:-', 'child:ليلى:sure:f', 'child:يوسف:sure:m'])
   })
 })

@@ -44,6 +44,9 @@ const areaCode = (name: string) => {
 
 const FIRST = ['سجى', 'سجي', 'محمد', 'أحمد', 'عائشة', 'آمنة', 'يوسف', 'فاطمة', 'مصطفى', 'مؤمن', 'هاني', 'إبراهيم',
   'عبد الله', 'عبد الرحمن', 'ناجي', 'سالم', 'خليل', 'محمود', 'علي', 'حسن', 'ليلى', 'رنا', 'مريم', 'هدى', 'سعاد']
+// Fathers and grandfathers are men, as in the registry: the index infers a name's gender from that.
+const FEMALE = new Set(['سجى', 'سجي', 'عائشة', 'آمنة', 'فاطمة', 'ليلى', 'رنا', 'مريم', 'هدى', 'سعاد'])
+const MALE = FIRST.filter(n => !FEMALE.has(n))
 const FAMILY = ['ابو طير', 'أبو طير', 'ابوطير', 'أبو سمرة', 'الأغا', 'أبو عبد الله', 'نصار', 'النجار', 'الشاعر', 'حمدان',
   'ابو شمالة', 'المصري', 'الحلبي', 'عاشور', 'شعث']
 const MOTHER = ['آمنة', 'نعمة', 'حليمة', 'فاطمة', 'مريم', 'سعاد', 'ختام', 'هدى', 'زينب', 'خديجة']
@@ -83,14 +86,14 @@ for (const s of sample as SamplePerson[]) {
 // منزل كبير عند أول شخص في النموذج، لتجربة صفحات «سكان المنزل».
 const home = people[0]
 for (let i = 0; i < 30; i++) {
-  people.push({ ...home, id: newId(), first: pick(FIRST), father: pick(FIRST), grand: home.father, mother: maybe(pick(MOTHER), 0.6),
+  people.push({ ...home, id: newId(), first: pick(FIRST), father: pick(MALE), grand: home.father, mother: maybe(pick(MOTHER), 0.6),
     dob: `${int(1950, 2020)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}` })
 }
 for (let i = 0; i < COUNT; i++) {
   const area = rand() < 0.02 ? null : int(1, 16)
   const gov = area === null ? null : areaGov.get(area)!
   const p: SourcePerson = {
-    id: newId(), first: pick(FIRST), father: maybe(pick(FIRST)), grand: maybe(pick(FIRST)), family: maybe(pick(FAMILY), 0.97),
+    id: newId(), first: pick(FIRST), father: maybe(pick(MALE)), grand: maybe(pick(MALE)), family: maybe(pick(FAMILY), 0.97),
     mother: maybe(pick(MOTHER), 0.6), dob: maybe(`${int(1950, 2010)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`),
     gov, area, hoodNo: area === null ? null : int(1, 6), houseNo: area === null ? null : rand() < 0.3 ? 0 : int(1, 40),
     hood: null, nahia: null,
@@ -120,6 +123,16 @@ for (let i = 0; i < 10; i++) {
   while (normalize(first) === normalize(holder.first)) first = pick(FIRST)
   unlinked(holder.id, first)
 }
+
+// Saja's family (Phase 2, task 8), all fictional. The sample already has her mother and a brother in her house;
+// this adds her father and a sister there, and the grandfather and an older sister in other houses of the same
+// area, so they show as «محتمل».
+const relative = (first: string, father: string, grand: string, family: string, mother: string | null, dob: string, houseNo: number) =>
+  people.push({ ...home, id: newId(), first, father, grand, family, mother, dob, houseNo })
+relative('ناجي', 'محمد', 'يوسف', 'ابو طير', 'حليمة', '1966-09-03', 112)
+relative('مريم', 'ناجي', 'محمد', 'ابو طير', 'آمنة', '2004-06-09', 112)
+relative('محمد', 'يوسف', 'علي', 'ابو طير', null, '1939-05-01', 7)
+relative('هدى', 'ناجي', 'محمد', 'ابو طير', 'آمنة', '1993-01-14', 31)
 
 const tmp = `${out}.tmp`
 rmSync(tmp, { force: true })
