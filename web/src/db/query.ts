@@ -198,6 +198,18 @@ export function getPeople(run: RunSql, rids: readonly number[]): PersonRow[] {
   return rids.map(r => byRid.get(r)).filter((r): r is PersonRow => r !== undefined)
 }
 
+/** Bulk search: the people whose ID is in the list (IDs are unique in the registry), in chunks of 500. */
+export function lookupIds(run: RunSql, ids: readonly string[]): PersonRow[] {
+  const rids: number[] = []
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500)
+    for (const r of run(`SELECT rid FROM people WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk)) rids.push(Number(r.rid))
+  }
+  const out: PersonRow[] = []
+  for (let i = 0; i < rids.length; i += 500) out.push(...getPeople(run, rids.slice(i, i + 500)))
+  return out
+}
+
 /**
  * سكان المنزل نفسه (المنطقة + رقم الحي + رقم المنزل) دون الشخص نفسه.
  * complete=false عندما يكون رقم المنزل 0 أو غير مسجّل، فلا يمكن معرفة السكان.

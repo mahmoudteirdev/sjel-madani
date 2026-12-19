@@ -19,6 +19,7 @@ export type Request =
   | { id: number; type: 'stats' }
   | { id: number; type: 'findEmployees'; query: string; smart: boolean; unlinked: boolean; offset: number }
   | { id: number; type: 'employee'; rid: number }
+  | { id: number; type: 'lookupIds'; ids: string[] }
 
 export type Response =
   | { id: number; result: unknown }

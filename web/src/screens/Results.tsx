@@ -1,6 +1,6 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, CircleAlert, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, CircleAlert, ListChecks, Search, SearchX, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
@@ -42,6 +42,7 @@ interface Props {
   onHome: () => void
   /** Opens an employee (by employee number) in the employees directory. */
   onOpenEmployee: (eid: string) => void
+  onBulk: () => void
   /** Opens this person's card once the results arrive (from the command palette). */
   openRid?: number
 }
@@ -117,9 +118,12 @@ export function Results(p: Props) {
         onSubmit={q => p.onSearch(q, smart)}
         disabled={!ready}
       />
-      <span className="caption" style={{ color: 'var(--ink-subtle)' }}>
-        {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
-      </span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-4)' }}>
+        <span className="caption" style={{ color: 'var(--ink-subtle)', flex: '1 1 240px' }}>
+          {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
+        </span>
+        <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}><ListChecks size={14} {...ic} />بحث جماعي بقائمة هويات</button>
+      </div>
 
       {query && (
         <div className="sm-search__parse">

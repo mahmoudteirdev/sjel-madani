@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
+import { Bulk, type BulkInput } from './screens/Bulk.tsx'
 import { Employees } from './screens/Employees.tsx'
 import { Palette } from './screens/Palette.tsx'
 import { Results, type Density, type GovFilter } from './screens/Results.tsx'
@@ -17,7 +18,9 @@ import { TopBar, type Screen } from './ui/TopBar.tsx'
 // openRid: the card to open when the results arrive (a person or employee picked in the palette).
 type ResultsView = { screen: 'results'; query: string; smart: boolean; filter: GovFilter | null; page: number; openRid?: number }
 type EmployeesView = { screen: 'employees'; query: string; smart: boolean; unlinked: boolean; page: number; openRid?: number }
-type View = { screen: 'home' } | ResultsView | EmployeesView
+// The bulk list itself stays in App state, never in the history state (it is a list of IDs).
+type BulkView = { screen: 'bulk'; step: 'input' | 'results' }
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
 // loads is skipped: it reads the index from disk cold and is slow for that reason alone.
@@ -38,6 +41,7 @@ function App() {
   const [importError, setImportError] = useState<string | null>(null)
   const [imported, setImported] = useState(false)
   const [palette, setPalette] = useState(false)
+  const [bulk, setBulk] = useState<BulkInput>({ text: '', source: null, focusLine: null })
 
   useEffect(() => applyTheme(theme), [theme])
 
@@ -69,7 +73,7 @@ function App() {
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen) return
-    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : results('', smart))
   }
 
   const onSearch = (query: string, mode: boolean) => {
@@ -137,6 +141,14 @@ function App() {
           importError={importError}
           imported={imported}
         />
+      ) : view.screen === 'bulk' ? (
+        <Bulk
+          status={status}
+          step={view.step}
+          input={bulk}
+          onInput={setBulk}
+          onStep={step => go({ screen: 'bulk', step }, step === 'input' && history.state?.screen === 'bulk')}
+        />
       ) : view.screen === 'employees' ? (
         <Employees
           key={`${view.query}|${view.smart}`}
@@ -174,6 +186,7 @@ function App() {
           onResult={onResult}
           onHome={() => go({ screen: 'home' })}
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
+          onBulk={() => onNavigate('bulk')}
         />
       )}
       <Palette
