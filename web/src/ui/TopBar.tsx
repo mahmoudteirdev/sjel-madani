@@ -4,7 +4,7 @@ import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
 import type { Theme } from './theme.ts'
 
-export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups'
+export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics'
 
 interface Props {
   screen: Screen
@@ -26,7 +26,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
   const link = (s: Screen, label: string, icon?: ReactNode) => (
     <a
       href="/"
-      aria-current={screen === s || (s === 'results' && (screen === 'bulk' || screen === 'household' || screen === 'family')) ? 'page' : undefined}
+      aria-current={screen === s || (s === 'results' && (screen === 'bulk' || screen === 'household' || screen === 'family' || screen === 'geo')) || (s === 'dups' && screen === 'metrics') ? 'page' : undefined}
       onClick={e => { e.preventDefault(); onNavigate(s) }}
     >
       {icon}{label}
@@ -83,7 +83,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : 'المواطنون'}</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findEmployees, findPeople, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, dupPairs, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { findEmployees, findPeople, geo, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, dupPairs, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, idsClose, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -66,10 +66,13 @@ const newId = () => {
 const samplePeople = (sample as Person[]).map(p => person({ id: p.id, first: p.first, father: p.father, grand: p.grand, family: p.family }))
 for (const p of samplePeople) usedIds.add(p.id)
 const GOVS = [3, 1, 2, null, 9] // 9 ليست في جدول المحافظات
+// Areas cycle independently of the governorates, so one area sits under several; 12 has no name; null = no area.
+const AREAS = [10, 11, null, 10, 12, 11, null]
 const people: SourcePerson[] = [
   ...samplePeople,
   ...Array.from({ length: 3000 }, (_, i) =>
-    person({ id: newId(), first: part(FIRST), father: part(FIRST), grand: part(FIRST), family: part(FAMILY), gov: GOVS[i % GOVS.length] })),
+    person({ id: newId(), first: part(FIRST), father: part(FIRST), grand: part(FIRST), family: part(FAMILY), gov: GOVS[i % GOVS.length],
+      area: AREAS[i % AREAS.length], hoodNo: AREAS[i % AREAS.length] === null ? null : 1 + (i % 3) })),
 ]
 
 // ── استعلامات: أجزاء أسماء بأي ترتيب واختلافات كتابة، أخطاء حرف واحد، هويات، ومدخلات خاطئة ──
@@ -107,7 +110,7 @@ for (let i = 0; i < 100; i++) {
 queries.add('999999999')
 
 describe('index search matches search.ts exactly', () => {
-  const { run } = open({ govs: [[1, 'غزة'], [2, 'رفح'], [3, 'خان يونس']], areas: [], people, employees: [] })
+  const { run } = open({ govs: [[1, 'غزة'], [2, 'رفح'], [3, 'خان يونس']], areas: [[10, 'بني سهيلا'], [11, 'الرمال']], people, employees: [] })
   // المرجع يمر على السجلات بترتيب الفهرس، فيُقارن الترتيب و«هل تقصد» حرفيًا.
   const byId = new Map(people.map(p => [p.id, p]))
   const idOf = new Map(run('SELECT rid, id FROM people').map(r => [Number(r.rid), String(r.id)]))
@@ -156,6 +159,50 @@ describe('index search matches search.ts exactly', () => {
       if (counts.length > 1) checked++
     }
     expect(checked).toBeGreaterThan(50)
+  })
+
+  it('narrows to an area and a hood consistently with the governorate results', () => {
+    const placeOf = (rid: number) => byId.get(idOf.get(rid)!)!
+    let checked = 0
+    for (const q of [...queries].slice(0, 200)) {
+      for (const gov of [3, null]) {
+        const inGov = findPeople(run, q, { limit: 1e9, gov })
+        for (const place of [{ area: 10 }, { area: 11, hood: 2 }, { area: 12, hood: 3 }]) {
+          const want = inGov.rids.filter(r => placeOf(r).area === place.area && (!('hood' in place) || placeOf(r).hoodNo === place.hood))
+          const got = findPeople(run, q, { limit: 1e9, gov, place })
+          expect([q, got.total, got.rids]).toEqual([q, want.length, want])
+          expect(findPeople(run, q, { limit: 5, offset: 5, gov, place }).rids).toEqual(want.slice(5, 10))
+          if (want.length) checked++
+        }
+      }
+      // Without a governorate the place is ignored: it only ever narrows one governorate.
+      expect(findPeople(run, q, { limit: 1e9, place: { area: 10 } }).rids).toEqual(findPeople(run, q, { limit: 1e9 }).rids)
+    }
+    expect(checked).toBeGreaterThan(100)
+  })
+
+  it('geo counts: governorates, their areas and hoods add up to the people', () => {
+    const all = [...idOf.keys()].map(placeOfRid)
+    function placeOfRid(rid: number) { return byId.get(idOf.get(rid)!)! }
+    const { govs, areas, hoods } = geo(run)
+    expect([areas, hoods]).toEqual([null, null])
+    expect(govs.reduce((s, g) => s + g.n, 0)).toBe(people.length)
+    expect(govs.at(-1)).toMatchObject({ code: null, name: null })
+    expect(govs.find(g => g.code === 9)).toMatchObject({ name: null })
+    expect(govs.find(g => g.code === 3)).toMatchObject({ name: 'خان يونس', n: all.filter(p => p.gov === 3).length, emps: 0 })
+    const known = govs.filter(g => g.code !== null).map(g => g.n)
+    expect(known).toEqual([...known].sort((a, b) => b - a))
+
+    const inKhan = geo(run, 3)
+    expect(inKhan.hoods).toBeNull()
+    expect(inKhan.areas!.at(-1)).toMatchObject({ code: null, n: all.filter(p => p.gov === 3 && p.area === null).length })
+    expect(inKhan.areas!.find(a => a.code === 10)).toMatchObject({ name: 'بني سهيلا', n: all.filter(p => p.gov === 3 && p.area === 10).length })
+    expect(inKhan.areas!.find(a => a.code === 12)).toMatchObject({ name: null })
+    expect(inKhan.areas!.reduce((s, a) => s + a.n, 0)).toBe(govs.find(g => g.code === 3)!.n)
+
+    const hoodsOf10 = geo(run, null, 10).hoods!
+    expect(hoodsOf10.map(h => h.code)).toEqual([1, 2, 3])
+    expect(hoodsOf10.map(h => h.n)).toEqual([1, 2, 3].map(h => all.filter(p => p.gov === null && p.area === 10 && p.hoodNo === h).length))
   })
 
   it('names governorates, puts the largest first and the unregistered last', () => {
@@ -212,6 +259,7 @@ describe('employee link', () => {
   })
   it('counts linked employees in the stats', () => {
     expect(getStats(run)).toMatchObject({ people: 2, employees: 4, linkedEmployees: 1, govs: 0, areas: 0 })
+    expect(geo(run).govs.reduce((n, g) => n + g.emps, 0)).toBe(1) // the geo explorer counts linked employees only
     expect(getStats(run).sizeBytes).toBeGreaterThan(0)
   })
   it('shows employment on the linked citizen only', () => {

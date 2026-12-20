@@ -1,5 +1,5 @@
 // سجل مدني · واجهة الخيط الرئيسي لعامل قاعدة البيانات (طلب ← وعد).
-import type { EmployeeDetail, EmployeesResponse, FindResponse, GovCount, HouseholdPage, DupRow, Family, IndexStats, PersonRow, Request, Response, Status } from './protocol.ts'
+import type { EmployeeDetail, EmployeesResponse, FindResponse, GovCount, HouseholdPage, DupRow, Family, GeoResponse, Place, IndexStats, PersonRow, Request, Response, Status } from './protocol.ts'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (done: number, size: number) => void }
 type Body = Request extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -56,8 +56,8 @@ export const db = {
   status: () => call<Status>({ type: 'status' }),
   import: (source: File | string, onProgress?: Pending['onProgress']) => call<Status>({ type: 'import', source }, onProgress),
   /** gov: null = غير مسجّلة، undefined = كل المحافظات. */
-  find: (query: string, { smart = true, offset = 0, gov }: { smart?: boolean; offset?: number; gov?: number | null } = {}) =>
-    read<FindResponse>({ type: 'find', query, smart, offset, gov }),
+  find: (query: string, { smart = true, offset = 0, gov, place }: { smart?: boolean; offset?: number; gov?: number | null; place?: Place } = {}) =>
+    read<FindResponse>({ type: 'find', query, smart, offset, gov, place }),
   /** null: النتائج أكثر من أن تُوزَّع على المحافظات (GOV_COUNTS_MAX). */
   govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
   household: (rid: number, offset = 0) => read<HouseholdPage>({ type: 'household', rid, offset }),
@@ -71,6 +71,8 @@ export const db = {
   people: (rids: number[]) => read<PersonRow[]>({ type: 'people', rids }),
   /** Every suspected duplicate pair (Phase 2, task 11). */
   dupPairs: () => read<DupRow[]>({ type: 'dupPairs' }),
+  /** Geo explorer counts (Phase 2, task 12): governorates, then the areas of gov, then the hoods of area. */
+  geo: (gov?: number | null, area?: number) => read<GeoResponse>({ type: 'geo', gov, area }),
   /** Bulk search: the people for a list of valid, unique IDs. */
   lookupIds: (ids: string[]) => read<{ people: PersonRow[]; ms: number }>({ type: 'lookupIds', ids }),
 }

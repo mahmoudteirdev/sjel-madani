@@ -82,6 +82,9 @@ CREATE TABLE suggest_vocab(tok TEXT PRIMARY KEY, display TEXT NOT NULL, ord INTE
 -- or one adjacent swap. mother: 1 = same mother's name, 0 = missing on one side. dob_days: birth-date difference.
 CREATE TABLE dup_pairs(a INTEGER NOT NULL, b INTEGER NOT NULL, level INTEGER NOT NULL, ids_close INTEGER NOT NULL,
   mother INTEGER NOT NULL, dob_days INTEGER NOT NULL, PRIMARY KEY(a, b)) WITHOUT ROWID;
+-- Geo explorer (Phase 2, task 12): people and linked employees per governorate, area and hood, by each person's
+-- own governorate. area NULL = no area (then hood_no is NULL too); hood_no NULL with an area = no hood number.
+CREATE TABLE geo_counts(gov INTEGER, area INTEGER, hood_no INTEGER, n INTEGER NOT NULL, emps INTEGER NOT NULL);
 CREATE TABLE name_gender(name TEXT PRIMARY KEY, g TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE names USING fts5(t, content='', columnsize=0, detail=none, tokenize='ascii');
 `
@@ -196,6 +199,7 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
 
   const insPerson = db.prepare('INSERT INTO people VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   const insName = db.prepare('INSERT INTO names(rowid, t) VALUES (?, ?)')
+  const geo = new Map<string, { gov: number | null; area: number | null; hood: number | null; n: number; emps: number }>()
   const asMother = new Map<string, number>()
   const asFather = new Map<string, number>()
   const bump = (m: Map<string, number>, k: string | null) => { if (k) m.set(k, (m.get(k) ?? 0) + 1) }
@@ -230,6 +234,11 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
         emp ??= i + 1
       }
     }
+    const gk = `${p.gov}|${p.area}|${p.area === null ? null : p.hoodNo}`
+    let g = geo.get(gk)
+    if (!g) geo.set(gk, g = { gov: p.gov, area: p.area, hood: p.area === null ? null : p.hoodNo, n: 0, emps: 0 })
+    g.n++
+    if (emp !== null) g.emps++
     bump(asMother, clean(p.mother))
     bump(asFather, clean(p.father))
     bump(asFather, clean(p.grand))
@@ -249,6 +258,9 @@ export function buildIndex(db: DatabaseSync, src: Source, log: (msg: string) => 
       e.dob, clean(e.birthplace), clean(e.gender), clean(e.mother), clean(e.marital), e.children, clean(e.spouse),
       clean(e.address), clean(e.job), clean(e.grade), e.start, clean(e.workplace), s.person, link)
   })
+
+  const insGeo = db.prepare('INSERT INTO geo_counts VALUES (?, ?, ?, ?, ?)')
+  for (const g of geo.values()) insGeo.run(g.gov, g.area, g.hood, g.n, g.emps)
 
   log('duplicates')
   const insDup = db.prepare('INSERT INTO dup_pairs VALUES (?, ?, ?, ?, ?, ?)')

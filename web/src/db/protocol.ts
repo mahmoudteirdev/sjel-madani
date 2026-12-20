@@ -1,5 +1,5 @@
 // رسائل الخيط الرئيسي ↔ عامل قاعدة البيانات.
-import type { EmployeeDetail, EmployeeRow, EmployeesResult, FindResult, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Family, FamilyLink, Gender, Relation, DupRow } from './query.ts'
+import type { EmployeeDetail, EmployeeRow, EmployeesResult, FindResult, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Family, FamilyLink, Gender, Relation, DupRow, GeoRow, Place } from './query.ts'
 
 /**
  * problem: «locked» = التطبيق مفتوح في تبويب آخر، «unsupported» = المتصفح لا يدعم OPFS،
@@ -13,7 +13,7 @@ export type Status =
 export type Request =
   | { id: number; type: 'status' }
   | { id: number; type: 'import'; source: File | string }
-  | { id: number; type: 'find'; query: string; smart: boolean; offset: number; gov?: number | null }
+  | { id: number; type: 'find'; query: string; smart: boolean; offset: number; gov?: number | null; place?: Place }
   | { id: number; type: 'govCounts'; query: string; smart: boolean }
   | { id: number; type: 'household'; rid: number; offset: number }
   | { id: number; type: 'stats' }
@@ -23,6 +23,7 @@ export type Request =
   | { id: number; type: 'family'; rid: number }
   | { id: number; type: 'people'; rids: number[] }
   | { id: number; type: 'dupPairs' }
+  | { id: number; type: 'geo'; gov?: number | null; area?: number }
 
 export type Response =
   | { id: number; result: unknown }
@@ -31,4 +32,5 @@ export type Response =
 
 export type FindResponse = FindResult & { people: PersonRow[]; ms: number }
 export type EmployeesResponse = EmployeesResult & { ms: number }
-export type { DupRow, EmployeeDetail, EmployeeRow, Family, FamilyLink, Gender, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Relation }
+export type GeoResponse = { govs: GeoRow[]; areas: GeoRow[] | null; hoods: GeoRow[] | null }
+export type { DupRow, GeoRow, Place, EmployeeDetail, EmployeeRow, Family, FamilyLink, Gender, GovCount, HouseholdPage, IndexStats, LinkStatus, PersonRow, Relation }

@@ -1,7 +1,7 @@
 // سجل مدني · عامل قاعدة البيانات. SQLite (WASM) على OPFS عبر opfs-sahpool:
 // لا يحتاج ترويسات COOP/COEP، وأسرع من opfs العادي. كل الاستعلامات تعمل هنا خارج الخيط الرئيسي.
 import sqlite3InitModule, { type OpfsSAHPoolDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm'
-import { dupPairs, findEmployees, findPeople, getEmployee, getPeople, getStats, govCounts, householdPage, getFamily, loadEmployees, lookupIds, SCHEMA_VERSION, type EmployeeIndex, type RunSql, type SqlValue } from './query.ts'
+import { dupPairs, geo, findEmployees, findPeople, getEmployee, getPeople, getStats, govCounts, householdPage, getFamily, loadEmployees, lookupIds, SCHEMA_VERSION, type EmployeeIndex, type RunSql, type SqlValue } from './query.ts'
 import type { Request, Response, Status } from './protocol.ts'
 
 // خانتان للفهرس: التحديث يُستورد في الخانة الفارغة بينما تبقى الحالية مفتوحة للبحث (المواصفات: «البحث
@@ -117,7 +117,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'import': return importIndex(req.source, post, req.id)
     case 'find': {
       const t = performance.now()
-      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset, gov: req.gov })
+      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset, gov: req.gov, place: req.place })
       return { ...r, people: getPeople(run, r.rids), ms: performance.now() - t }
     }
     case 'govCounts': return govCounts(run, req.query, req.smart)
@@ -132,6 +132,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'family': return getFamily(run, req.rid)
     case 'people': return getPeople(run, req.rids)
     case 'dupPairs': return dupPairs(run)
+    case 'geo': return geo(run, req.gov, req.area)
     case 'lookupIds': {
       const t = performance.now()
       return { people: lookupIds(run, req.ids), ms: performance.now() - t }

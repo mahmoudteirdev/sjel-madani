@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { age, ago, compact, count, employeesCount, isStale, residents, results, size } from './format'
 import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
+import { clearEvents, loadEvents, logOpen, logSearch, summarize, type SearchEvent } from './metrics'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -91,5 +92,59 @@ describe('recent searches', () => {
     addRecent(rec('a'), s)
     expect(clearRecent(s)).toEqual([])
     expect(loadRecent(s)).toEqual([])
+  })
+})
+
+describe('metrics', () => {
+  const now = new Date(2026, 11, 20, 15, 0).getTime()
+  const day = 86_400_000
+  const ev = (daysAgo: number, k: SearchEvent['k'], n: number, extra: Partial<SearchEvent> = {}): SearchEvent => ({ t: now - daysAgo * day, k, n, ...extra })
+
+  it('logs no query text, sets the reason, and times only the first card of the search on screen', () => {
+    globalThis.localStorage = memory() as unknown as Storage
+    logSearch('سجى ناجي|true|', 'سجى ناجي', true, 3, null, 1000)
+    logOpen('other search', 1500)
+    logOpen('سجى ناجي|true|', 4000)
+    logOpen('سجى ناجي|true|', 9000)
+    logSearch('401237958|true|', '401237958', true, 0, null, 10_000)
+    logSearch('زززز|false|', 'زززز', false, 0, null, 11_000)
+    logSearch('سجا|true|', 'سجا', true, 0, 'سجى', 12_000)
+    logSearch('ابو طير|true|', 'محمد ابو طير', true, 0, null, 13_000)
+    const stored = localStorage.getItem('sjel.metrics')!
+    expect(stored).not.toMatch(/سجى|ناجي|4012|زززز|طير/)
+    expect(loadEvents(13_000)).toEqual([
+      { t: 1000, k: 2, n: 3, o: 3000 },
+      { t: 10_000, k: 'id', n: 0, z: 'id' },
+      { t: 11_000, k: 1, n: 0, z: 'strict' },
+      { t: 12_000, k: 1, n: 0, z: 'typo' },
+      { t: 13_000, k: 2, n: 0, z: 'none' },
+    ])
+    expect(loadEvents(1000 + 30 * day)).toHaveLength(4) // older than 30 days are dropped
+    clearEvents()
+    expect(loadEvents()).toEqual([])
+  })
+
+  it('summarizes the last 14 days against the 14 before', () => {
+    const events = [
+      ...Array.from({ length: 6 }, (_, i) => ev(1, 2, 10, i < 2 ? {} : { o: 4000 + i * 1000 })), // 2-part: 4 of 6 opened
+      ...Array.from({ length: 5 }, () => ev(0, 4, 1, { o: 2000 })), // 4-part: all opened
+      ev(13.6, 'id', 0, { z: 'id' }), // the first of the 14 days (00:36 that day)
+      ev(14, 1, 0, { z: 'none' }), ev(20, 1, 5), // the 14 days before
+      ev(0, 1, 0, { z: 'typo' }),
+    ]
+    const s = summarize(events, now)
+    expect(s.searches).toBe(13)
+    expect(s.completion).toBeCloseTo(9 / 11)
+    expect(s.weakest).toBe(2)
+    expect(s.openMs).toBe(2000) // the median of 2000 ×5, 6000, 7000, 8000 and 9000
+    expect(s.noResults).toBeCloseTo(2 / 13)
+    expect(s.noResultsBefore).toBe(0.5)
+    expect(s.daily.map(d => d.n)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 6])
+    expect(s.daily.at(-1)!.day).toBe('12/20')
+    expect(s.daily[0].day).toBe('12/07')
+    expect(s.reasons).toEqual([
+      { reason: 'typo', share: 0.5 }, { reason: 'id', share: 0.5 }, { reason: 'strict', share: 0 }, { reason: 'none', share: 0 },
+    ])
+    expect(summarize([], now)).toMatchObject({ searches: 0, completion: null, weakest: null, openMs: null, noResults: null, noResultsBefore: null })
   })
 })

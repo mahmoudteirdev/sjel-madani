@@ -10,7 +10,7 @@ export type RunSql = (sql: string, params?: SqlValue[]) => Row[]
 export const PAGE_SIZE = 50
 
 /** صيغة الفهرس. ترتفع عند أي تغيير يحتاج إعادة بناء الفهرس؛ المتصفح يرفض الفهرس الأقدم. */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /** نطاق rid كامل (بلا تصفية) أو نطاق محافظة واحدة من gov_ranges. */
 type Range = [lo: number, hi: number]
@@ -70,13 +70,24 @@ function nameMatch(run: RunSql, query: string, smart: boolean): string | null {
   return terms.join(' ')
 }
 
+/** An area, and optionally one hood in it (the geo explorer's «البحث في المنطقة»). */
+export interface Place { area: number; hood?: number }
+
+// The place filter as SQL on people (alias p): an empty string and no parameters without a place.
+const placeSql = (place?: Place): [string, SqlValue[]] =>
+  !place ? ['', []] : place.hood === undefined ? [' AND p.area = ?', [place.area]] : [' AND p.area = ? AND p.hood_no = ?', [place.area, place.hood]]
+
 /** عدد المطابقات داخل نطاق rid، دون تحقق ولا اقتراح (مثل matches() على كل السجلات). */
-function count(run: RunSql, query: string, smart: boolean, [lo, hi]: Range = ALL): number {
+function count(run: RunSql, query: string, smart: boolean, [lo, hi]: Range = ALL, place?: Place): number {
+  const [where, params] = placeSql(place)
   if (isIdQuery(query)) {
-    return Number(run('SELECT count(*) AS n FROM people WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ?', [...idRange(query), lo, hi])[0].n)
+    return Number(run(`SELECT count(*) AS n FROM people p WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ?${where}`, [...idRange(query), lo, hi, ...params])[0].n)
   }
   const m = nameMatch(run, query, smart)
-  return m === null ? 0 : Number(run('SELECT count(*) AS n FROM names WHERE names MATCH ? AND rowid BETWEEN ? AND ?', [m, lo, hi])[0].n)
+  if (m === null) return 0
+  return Number(run(place
+    ? `SELECT count(*) AS n FROM names JOIN people p ON p.rid = names.rowid WHERE names MATCH ? AND names.rowid BETWEEN ? AND ?${where}`
+    : 'SELECT count(*) AS n FROM names WHERE names MATCH ? AND rowid BETWEEN ? AND ?', [m, lo, hi, ...params])[0].n)
 }
 
 const govRange = (run: RunSql, gov: number | null): Range | null => {
@@ -101,6 +112,8 @@ export interface FindOptions {
   offset?: number
   /** تصفية بمحافظة واحدة؛ null = غير مسجّلة، undefined = كل المحافظات. */
   gov?: number | null
+  /** Narrows further to an area (and hood) inside that governorate. Ignored without gov. */
+  place?: Place
 }
 
 /**
@@ -110,18 +123,23 @@ export interface FindOptions {
 export function findPeople(
   run: RunSql,
   query: string,
-  { smart = true, limit = PAGE_SIZE, offset = 0, gov }: FindOptions = {},
+  { smart = true, limit = PAGE_SIZE, offset = 0, gov, place }: FindOptions = {},
 ): FindResult {
   const error = validate(query)
   if (error) return { error, total: 0, rids: [], suggestion: null }
+  if (gov === undefined) place = undefined
   const range = gov === undefined ? ALL : govRange(run, gov)
-  const total = range ? count(run, query, smart, range) : 0
+  const total = range ? count(run, query, smart, range, place) : 0
   if (!total) return { error: null, total, rids: [], suggestion: gov === undefined ? suggestion(run, query) : null }
   const [lo, hi] = range!
+  const [where, params] = placeSql(place)
   let rows: Row[]
   if (isIdQuery(query)) {
-    rows = run('SELECT rid FROM people WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ? ORDER BY rid LIMIT ? OFFSET ?',
-      [...idRange(query), lo, hi, limit, offset])
+    rows = run(`SELECT rid FROM people p WHERE id >= ? AND id < ? AND rid BETWEEN ? AND ?${where} ORDER BY rid LIMIT ? OFFSET ?`,
+      [...idRange(query), lo, hi, ...params, limit, offset])
+  } else if (place) {
+    rows = run(`SELECT names.rowid AS rid FROM names JOIN people p ON p.rid = names.rowid WHERE names MATCH ? AND names.rowid BETWEEN ? AND ?${where} ORDER BY names.rowid LIMIT ? OFFSET ?`,
+      [nameMatch(run, query, smart), lo, hi, ...params, limit, offset])
   } else {
     rows = run('SELECT rowid AS rid FROM names WHERE names MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid LIMIT ? OFFSET ?',
       [nameMatch(run, query, smart), lo, hi, limit, offset])
@@ -456,4 +474,27 @@ export interface DupRow { a: number; b: number; level: 1 | 2; ids_close: number;
 export function dupPairs(run: RunSql): DupRow[] {
   return run(`SELECT d.a, d.b, d.level, d.ids_close, d.mother, d.dob_days, pa.id AS id_a, pb.id AS id_b
     FROM dup_pairs d JOIN people pa ON pa.rid = d.a JOIN people pb ON pb.rid = d.b ORDER BY d.level, d.a, d.b`) as unknown as DupRow[]
+}
+
+// ── Geo explorer (Phase 2, task 12): precomputed counts from geo_counts ──
+
+/** One row of the explorer. code null = not registered; name null = a code missing from its names table. */
+export interface GeoRow { code: number | null; name: string | null; n: number; emps: number }
+
+/**
+ * The governorates; the areas of gov when one is picked (gov null = no governorate); the hoods of area in that
+ * governorate when one is picked. Largest first, the unregistered last; hoods by number.
+ */
+export function geo(run: RunSql, gov?: number | null, area?: number): { govs: GeoRow[]; areas: GeoRow[] | null; hoods: GeoRow[] | null } {
+  const rows = (sql: string, params: SqlValue[] = []): GeoRow[] => run(sql, params).map(r => ({
+    code: r.code === null ? null : Number(r.code), name: r.name as string | null, n: Number(r.n), emps: Number(r.emps),
+  }))
+  return {
+    govs: rows(`SELECT c.gov AS code, g.name, sum(c.n) AS n, sum(c.emps) AS emps FROM geo_counts c LEFT JOIN govs g ON g.code = c.gov
+      GROUP BY c.gov ORDER BY c.gov IS NULL, n DESC, c.gov`),
+    areas: gov === undefined ? null : rows(`SELECT c.area AS code, a.name, sum(c.n) AS n, sum(c.emps) AS emps FROM geo_counts c
+      LEFT JOIN areas a ON a.code = c.area WHERE c.gov IS ? GROUP BY c.area ORDER BY c.area IS NULL, n DESC, c.area`, [gov]),
+    hoods: gov === undefined || area === undefined ? null : rows(`SELECT hood_no AS code, NULL AS name, n, emps FROM geo_counts
+      WHERE gov IS ? AND area = ? ORDER BY hood_no IS NULL, hood_no`, [gov, area]),
+  }
 }

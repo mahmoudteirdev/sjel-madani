@@ -1,6 +1,6 @@
 // App shell: screen state in the browser history (never the query in the URL), index status,
 // stats, recent searches and theme.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from './db/client.ts'
 import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
 import { Home, type ImportState } from './screens/Home.tsx'
@@ -9,9 +9,12 @@ import { Compare } from './screens/Compare.tsx'
 import { Duplicates, type DupFilter, type Pair } from './screens/Duplicates.tsx'
 import { Employees } from './screens/Employees.tsx'
 import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
+import { Geo, type GeoSelection } from './screens/Geo.tsx'
+import { Metrics } from './screens/Metrics.tsx'
 import { Palette } from './screens/Palette.tsx'
 import { Results, type Density, type GovFilter } from './screens/Results.tsx'
 import { isIdQuery } from './search/search.ts'
+import { logOpen, logSearch } from './ui/metrics.ts'
 import { addRecent, clearRecent, loadRecent } from './ui/recent.ts'
 import { applyTheme, initialTheme } from './ui/theme.ts'
 import { toast } from './ui/toast.ts'
@@ -28,13 +31,16 @@ type PersonView = { screen: 'household'; rid: number; back: ResultsView } | { sc
 type DupsView = { screen: 'dups'; filter: DupFilter; page: number }
 // queue: the pairs to compare next (from «كشف التكرار»), rids only.
 type CompareView = { screen: 'compare'; a: number; b: number; from: 'dups' | 'results'; queue: Pair[] }
-type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView
+type GeoView = { screen: 'geo' } & GeoSelection
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView | GeoView | { screen: 'metrics' }
 
 // Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
 // loads is skipped: it reads the index from disk cold and is slow for that reason alone.
 const SLOW_MS = 300
 const SLOW_KEY = 'sjel.slowWarned'
 let finds = 0
+// «مؤشرات النجاح»: the search a card opening belongs to (query and mode, in memory only).
+const metricKey = (query: string, smart: boolean) => `${query}|${smart}`
 
 function App() {
   const [view, setView] = useState<View>({ screen: 'home' })
@@ -50,6 +56,8 @@ function App() {
   const [imported, setImported] = useState(false)
   const [palette, setPalette] = useState(false)
   const [bulk, setBulk] = useState<BulkInput>({ text: '', source: null, focusLine: null })
+  // Set when a citizen search is asked for (not when going back to one): its results are logged for the metrics.
+  const pendingMetric = useRef(false)
 
   useEffect(() => applyTheme(theme), [theme])
 
@@ -81,13 +89,17 @@ function App() {
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen) return
-    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : s === 'geo' ? { screen: 'geo' } : s === 'metrics' ? { screen: 'metrics' } : results('', smart))
   }
-  const openPerson = (id: string, rid: number) => go({ ...results(id, smart), openRid: rid })
+  const openPerson = (id: string, rid: number) => {
+    pendingMetric.current = true
+    go({ ...results(id, smart), openRid: rid })
+  }
 
-  const onSearch = (query: string, mode: boolean) => {
+  const onSearch = (query: string, mode: boolean, filter: GovFilter | null = null) => {
     setSmart(mode)
-    go(results(query, mode))
+    pendingMetric.current = query !== ''
+    go({ ...results(query, mode), filter })
   }
   const onSearchEmployees = (query: string, mode: boolean) => {
     setSmart(mode)
@@ -103,8 +115,17 @@ function App() {
         text: <>استغرق الاستعلام <span className="sm-num">{Math.round(r.ms)} ms</span>. إعادة استيراد الفهرس من لوحة «الفهرس المحلي» قد تعيد السرعة.</>,
       })
     }
+    if (pendingMetric.current) {
+      pendingMetric.current = false
+      if (!r.error) logSearch(metricKey(query, mode), query, mode, r.total, r.suggestion)
+    }
     if (r.error || !firstView) return
     setRecent(addRecent({ q: query, smart: mode, kind: isIdQuery(query) ? 'id' : 'name', total: r.total, at: Date.now() }))
+  }, [])
+
+  const onOpened = useCallback(() => {
+    const v = history.state as View | null
+    if (v?.screen === 'results') logOpen(metricKey(v.query, v.smart))
   }, [])
 
   async function onImport(source: File | string) {
@@ -161,10 +182,20 @@ function App() {
       ) : view.screen === 'dups' ? (
         <Duplicates
           status={status}
+          onMetrics={() => onNavigate('metrics')}
           filter={view.filter}
           page={view.page}
           onChange={patch => go({ ...view, ...patch }, true)}
           onCompare={(pair, queue) => go({ screen: 'compare', ...pair, from: 'dups', queue })}
+        />
+      ) : view.screen === 'metrics' ? (
+        <Metrics onDups={() => onNavigate('dups')} />
+      ) : view.screen === 'geo' ? (
+        <Geo
+          status={status}
+          selection={view}
+          onSelect={s => go({ screen: 'geo', ...s }, true)}
+          onSearchIn={filter => onSearch('', smart, filter)}
         />
       ) : view.screen === 'compare' ? (
         <Compare
@@ -226,15 +257,20 @@ function App() {
           onDensity={setDensity}
           onSearch={onSearch}
           onChange={patch => {
-            if (patch.smart !== undefined) setSmart(patch.smart)
+            if (patch.smart !== undefined) {
+              setSmart(patch.smart)
+              pendingMetric.current = true // switching the matching mode runs the search again
+            }
             go({ ...view, ...patch, openRid: undefined }, true)
           }}
           openRid={view.openRid}
           onResult={onResult}
+          onOpened={onOpened}
           onHome={() => go({ screen: 'home' })}
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
           onPersonPage={(screen, rid) => go({ screen, rid, back: { ...view, openRid: rid } })}
           onBulk={() => onNavigate('bulk')}
+          onGeo={() => onNavigate('geo')}
           onCompare={(a, b) => go({ screen: 'compare', a, b, from: 'results', queue: [] })}
         />
       )}

@@ -1,10 +1,10 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, CircleAlert, GitCompare, ListChecks, Search, SearchX, TriangleAlert, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { BadgeCheck, CircleAlert, GitCompare, ListChecks, MapPinned, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
-import type { FindResponse, GovCount, PersonRow, Status } from '../db/protocol.ts'
+import type { FindResponse, GovCount, PersonRow, Place, Status } from '../db/protocol.ts'
 import { formatId, isIdQuery, queryParts } from '../search/search.ts'
 import { count, isStale, resultNoun, results } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
@@ -18,8 +18,11 @@ import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
-/** تصفية بمحافظة: gov null = غير مسجّلة. */
-export interface GovFilter { gov: number | null }
+/**
+ * تصفية بمحافظة: gov null = غير مسجّلة. place: an area (and hood) inside it, from the geo explorer; label names
+ * the governorate, area and hood for the chip. A place filter is kept across new searches and the matching mode.
+ */
+export interface GovFilter { gov: number | null; place?: Place & { label: string } }
 export type Density = 'compact' | 'comfortable'
 
 // 640px and below: the table becomes a list of cards (spec, section 4).
@@ -33,18 +36,22 @@ interface Props {
   page: number
   density: Density
   onDensity: (d: Density) => void
-  /** استعلام جديد (يُضاف إلى سجل المتصفح). */
-  onSearch: (query: string, smart: boolean) => void
+  /** استعلام جديد (يُضاف إلى سجل المتصفح)، مع فلتر المنطقة إن وُجد. */
+  onSearch: (query: string, smart: boolean, filter?: GovFilter | null) => void
   /** تغيير الوضع أو التصفية أو الصفحة للاستعلام نفسه. */
   onChange: (patch: { smart?: boolean; filter?: GovFilter | null; page?: number }) => void
   /** firstView: الصفحة الأولى دون تصفية، أي بحث جديد يُسجَّل في «عمليات البحث الأخيرة». */
   onResult: (r: FindResponse, query: string, smart: boolean, firstView: boolean) => void
   onHome: () => void
+  /** A person's card was opened (for «مؤشرات النجاح»). */
+  onOpened: () => void
   /** Opens an employee (by employee number) in the employees directory. */
   onOpenEmployee: (eid: string) => void
   /** Opens the household or family links page of a person (Phase 2, task 8). */
   onPersonPage: (page: PersonPage, rid: number) => void
   onBulk: () => void
+  /** Opens the geo explorer (Phase 2, task 12). */
+  onGeo: () => void
   /** Compare two selected people (Phase 2, task 11). */
   onCompare: (a: number, b: number) => void
   /** Opens this person's card once the results arrive (from the command palette). */
@@ -59,7 +66,10 @@ const govLabel = (c: GovCount | undefined, gov: number | null) =>
 export function Results(p: Props) {
   const { query, smart, filter, page } = p
   const ready = p.status?.ready === true
-  const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${page}`
+  const place = useMemo(() => filter?.place ? { area: filter.place.area, hood: filter.place.hood } : undefined, [filter])
+  const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${place ? `${place.area}/${place.hood}` : ''}|${page}`
+  // A place filter stays when the query or the matching mode changes; a governorate chip does not.
+  const keep = filter?.place ? filter : null
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // undefined = قيد التحميل، null = النتائج أكثر من أن تُوزَّع على المحافظات.
   const [counts, setCounts] = useState<GovCount[] | null | undefined>(undefined)
@@ -71,20 +81,21 @@ export function Results(p: Props) {
     if (!query || !ready) return
     let live = true
     const firstView = !filter && page === 0
-    db.find(query, { smart, offset: page * PAGE_SIZE, gov: filter?.gov }).then(
+    db.find(query, { smart, offset: page * PAGE_SIZE, gov: filter?.gov, place }).then(
       r => { if (live) { setLoaded({ key, r }); onResult(r, query, smart, firstView) } },
       (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
     )
     return () => { live = false }
-  }, [key, query, smart, filter, page, ready, onResult])
+  }, [key, query, smart, filter, place, page, ready, onResult])
 
   // توزيع المحافظات مرة لكل استعلام (الشاشة يُعاد إنشاؤها عند تغيّر الاستعلام أو الوضع).
+  const inPlace = keep !== null
   useEffect(() => {
-    if (!query || !ready) return
+    if (!query || !ready || inPlace) return
     let live = true
     db.govCounts(query, smart).then(c => { if (live) setCounts(c) }, () => {})
     return () => { live = false }
-  }, [query, smart, ready])
+  }, [query, smart, ready, inPlace])
 
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
@@ -100,6 +111,9 @@ export function Results(p: Props) {
   }
 
   const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
+
+  const { onOpened } = p
+  useEffect(() => { if (open !== null) onOpened() }, [open, onOpened])
 
   const goPage = (n: number) => {
     p.onChange({ page: n })
@@ -127,14 +141,15 @@ export function Results(p: Props) {
         size="md"
         initialQuery={query}
         smart={smart}
-        onSmartChange={s => p.onChange({ smart: s, filter: null, page: 0 })}
-        onSubmit={q => p.onSearch(q, smart)}
+        onSmartChange={s => p.onChange({ smart: s, filter: keep, page: 0 })}
+        onSubmit={q => p.onSearch(q, smart, keep)}
         disabled={!ready}
       />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-4)' }}>
         <span className="caption" style={{ color: 'var(--ink-subtle)', flex: '1 1 240px' }}>
           {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
         </span>
+        <button type="button" className="sm-btn sm-btn--sm" onClick={p.onGeo}><MapPinned size={14} {...ic} />المستكشف الجغرافي</button>
         <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}><ListChecks size={14} {...ic} />بحث جماعي بقائمة هويات</button>
       </div>
 
@@ -146,7 +161,16 @@ export function Results(p: Props) {
         </div>
       )}
 
-      {filter ? (
+      {filter?.place ? (
+        <div className="sm-chips">
+          <span className="sm-chip sm-chip--filter">
+            المنطقة: <b>{filter.place.label}</b>
+            <button type="button" className="sm-chip__x" aria-label="إزالة فلتر المنطقة" onClick={() => p.onChange({ filter: null, page: 0 })}>
+              <X size={12} {...ic} />
+            </button>
+          </span>
+        </div>
+      ) : filter ? (
         <div className="sm-chips">
           <span className="sm-chip sm-chip--filter">
             المحافظة: <b>{govLabel(counts?.find(c => c.gov === filter.gov), filter.gov)}</b>
@@ -172,7 +196,9 @@ export function Results(p: Props) {
       <div className="results-split">
       <div ref={tableRef} className="sm-tablewrap results-split__main" style={{ scrollMarginTop: 'var(--space-4)' }}>
         {!query ? (
-          <Empty icon={<Search size={22} {...ic} />} title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
+          filter?.place
+            ? <Empty icon={<Search size={22} {...ic} />} title={<>البحث في {filter.place.label}</>} text="اكتب الاسم أو رقم الهوية في شريط البحث أعلاه، وتظهر النتائج من هذه المنطقة فقط." />
+            : <Empty icon={<Search size={22} {...ic} />} title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
         ) : failed ? (
           <div className="sm-empty" role="alert">
             <span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span>
@@ -184,7 +210,7 @@ export function Results(p: Props) {
             </div>
           </div>
         ) : res && res.total === 0 ? (
-          <NoResults query={query} smart={smart} suggestion={res.suggestion} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: null, page: 0 })} />
+          <NoResults query={query} smart={smart} suggestion={res.suggestion} scope={keep} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: keep, page: 0 })} />
         ) : (
           <>
             <div className="sm-toolbar" style={{ flexWrap: 'wrap' }}>
@@ -337,8 +363,10 @@ function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemP
 }
 
 /** صفر نتائج: يقتبس الاستعلام ثم اقتراح واحد محدد (المواصفات، القسم 7). */
-function NoResults({ query, smart, suggestion, onSearch, onSmart }: {
+function NoResults({ query, smart, suggestion, scope, onSearch, onSmart }: {
   query: string; smart: boolean; suggestion: string | null
+  /** The place filter that stays on, if any: the smart count is taken inside it. */
+  scope: GovFilter | null
   onSearch: (q: string, smart: boolean) => void; onSmart: () => void
 }) {
   const id = isIdQuery(query)
@@ -348,14 +376,17 @@ function NoResults({ query, smart, suggestion, onSearch, onSmart }: {
   useEffect(() => {
     if (!offerSmart) return
     let live = true
-    db.find(query, { smart: true }).then(r => { if (live) setSmartTotal(r.total) }, () => {})
+    db.find(query, { smart: true, gov: scope?.gov, place: scope?.place && { area: scope.place.area, hood: scope.place.hood } })
+      .then(r => { if (live) setSmartTotal(r.total) }, () => {})
     return () => { live = false }
-  }, [offerSmart, query])
+  }, [offerSmart, query, scope])
   return (
     <Empty
       icon={<SearchX size={22} {...ic} />}
       title={<>لا توجد نتائج لـ «{query}»</>}
-      text={suggestion || (offerSmart && smartTotal !== 0) ? undefined : id
+      text={suggestion || (offerSmart && smartTotal !== 0) ? undefined : scope?.place
+        ? `لا نتائج داخل ${scope.place.label}. أزل فلتر المنطقة للبحث في كل السجل.`
+        : id
         ? 'تحقق من أرقام الهوية، أو اكتب أول خمسة أرقام فقط.'
         : 'جرّب حذف اسم الجد، أو ابحث بالاسم والعائلة فقط.'}
     >
