@@ -11,6 +11,8 @@ import { CopyButton } from '../ui/CopyId.tsx'
 import { copyId } from '../ui/toast.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { DrawerShell, type DrawerNav } from './DrawerShell.tsx'
+import { audit } from '../auth/audit.ts'
+import { useCan } from '../auth/session.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -49,26 +51,30 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
   const base = useId()
   const name = [person.first, person.father, person.grand, person.family].filter(Boolean).join(' ')
   const years = person.dob ? age(person.dob) : null
+  const can = useCan()
+  const tabs = can('household') ? TABS : TABS.filter(t => t.id !== 'household')
 
   useEffect(() => nameRef.current?.focus(), [])
+  useEffect(() => audit('view', name || 'سجل بلا اسم', person.id), [name, person.id])
 
   useEffect(() => {
+    if (!can('household')) return
     let live = true
     db.household(person.rid, offset).then(page => { if (live) setHousehold({ offset, page }) }, () => {})
     return () => { live = false }
-  }, [person.rid, offset])
+  }, [person.rid, offset, can])
 
   const hh = household?.page
   const hhLoading = household?.offset !== offset
 
   // ← = التبويب التالي في RTL، → = السابق، Home/End الأول والأخير (المواصفات، القسم 10).
   const onTabKey = (e: React.KeyboardEvent) => {
-    const i = TABS.findIndex(t => t.id === tab)
-    const next = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: TABS.length - 1 }[e.key]
+    const i = tabs.findIndex(t => t.id === tab)
+    const next = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: tabs.length - 1 }[e.key]
     if (next === undefined) return
     e.preventDefault()
-    const j = (next + TABS.length) % TABS.length
-    setTab(TABS[j].id)
+    const j = (next + tabs.length) % tabs.length
+    setTab(tabs[j].id)
     tabRefs.current[j]?.focus()
   }
 
@@ -87,7 +93,7 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
             </div>
           </div>
         </div>
-        {person.eid && (
+        {person.eid && can('employees') && (
           <div className="sm-xref">
             <span className="sm-xref__icon"><Briefcase size={16} {...ic} /></span>
             <div style={{ flex: 1, lineHeight: '18px' }}>
@@ -101,7 +107,7 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
       </div>
 
       <div className="sm-tabs" role="tablist" aria-label="أقسام بطاقة الشخص" onKeyDown={onTabKey}>
-        {TABS.map((t, i) => (
+        {tabs.map((t, i) => (
           <button
             key={t.id}
             ref={el => { tabRefs.current[i] = el }}
@@ -153,15 +159,17 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
       </div>
 
       <div className="sm-drawer__foot">
-        <button type="button" className="sm-btn sm-btn--primary" onClick={e => copyId(person.id, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'))}>
+        <button type="button" className="sm-btn sm-btn--primary" onClick={async e => { if (await copyId(person.id, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'))) audit('copy', 'رقم الهوية', person.id) }}>
           <Copy size={16} {...ic} />نسخ الهوية
         </button>
-        <button type="button" className="sm-btn" onClick={() => { setTab('household'); tabRefs.current[2]?.focus() }}>
-          <Home size={16} {...ic} />سكان المنزل
-        </button>
-        <button type="button" className="sm-btn" onClick={() => onPage('family')}>
-          <Network size={16} {...ic} />روابط العائلة
-        </button>
+        {can('household') && <>
+          <button type="button" className="sm-btn" onClick={() => { setTab('household'); tabRefs.current[2]?.focus() }}>
+            <Home size={16} {...ic} />سكان المنزل
+          </button>
+          <button type="button" className="sm-btn" onClick={() => onPage('family')}>
+            <Network size={16} {...ic} />روابط العائلة
+          </button>
+        </>}
       </div>
     </>
   )

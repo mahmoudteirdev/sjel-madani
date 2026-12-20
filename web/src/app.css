@@ -239,3 +239,81 @@ body { margin: 0; min-height: 100vh; }
   .mx-chart { padding-inline: 36px 12px; }
   .mx-days span { font-size: 10px; }
 }
+
+/* ── Sign-in, lock and first run (Phase 2, tasks 1 and 5) ── */
+.app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.auth-page { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--surface); }
+.auth-side {
+  flex: 1 1 420px; background: var(--navy-deep); color: var(--on-navy); padding: var(--space-12) clamp(24px, 5vw, 64px);
+  display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-8);
+}
+.auth-mark { width: 40px; height: 40px; font-size: 20px; background: var(--on-navy); color: var(--navy-deep); }
+.auth-latin { color: var(--on-navy-muted); font-family: var(--font-latin); }
+.auth-points { display: flex; flex-direction: column; gap: var(--space-2); }
+.auth-points span { display: flex; gap: var(--space-2); align-items: center; color: var(--on-navy-muted); }
+.auth-main { flex: 1.4 1 420px; display: flex; align-items: center; justify-content: center; padding: var(--space-10) var(--space-6); }
+.auth-form { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--space-5); }
+.auth-form--wide { max-width: 520px; }
+.auth-form h1 { display: flex; align-items: center; gap: var(--space-2); }
+.auth-hint { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-subtle); }
+.auth-notice { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); font-size: 12px; line-height: 18px; background: var(--danger-soft); color: var(--danger-text); }
+.auth-notice svg { flex: none; margin-top: 1px; }
+.auth-notice--warning { background: var(--warning-soft); color: var(--warning-text); }
+.auth-notice--danger { font-size: 13px; line-height: 20px; }
+.auth-steps { display: flex; gap: var(--space-4); margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-subtle); }
+.auth-step { display: flex; align-items: center; gap: var(--space-2); }
+.auth-step__n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-strong); font-family: var(--font-latin); font-size: 12px; }
+.auth-step[aria-current="step"] { color: var(--ink); font-weight: 600; }
+.auth-step[aria-current="step"] .auth-step__n { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+/* The idle lock covers the whole app (opaque): what was on screen stays behind it, out of sight and out of reach. */
+.auth-lock { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--space-8); background: var(--navy-deep); }
+.auth-lock__grid {
+  position: absolute; inset: 0; opacity: 0.08;
+  background: repeating-linear-gradient(90deg, var(--on-navy) 0 1px, transparent 1px 64px), repeating-linear-gradient(0deg, var(--on-navy) 0 1px, transparent 1px 64px);
+}
+.auth-lock__card { position: relative; width: 100%; max-width: 420px; padding: var(--space-8); gap: var(--space-5); box-shadow: var(--shadow-lg); align-items: center; text-align: center; }
+.auth-lock__card .sm-field { text-align: start; }
+.app-select { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
+.app-select option { background: var(--surface); color: var(--ink); }
+.app-user { position: relative; padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--border); }
+.app-user__button { display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; padding: 2px; border-radius: var(--radius-md); cursor: pointer; }
+.app-user__button:hover { background: var(--surface-hover); }
+.app-user__menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 60; min-width: 220px; padding: var(--space-2); gap: 2px; box-shadow: var(--shadow-lg); }
+.app-user__menu .sm-btn { justify-content: flex-start; width: 100%; }
+.app-user__who { display: flex; flex-direction: column; padding: var(--space-2) var(--space-3) var(--space-3); border-bottom: 1px solid var(--border); margin-bottom: var(--space-1); }
+.app-user__who .caption { color: var(--ink-subtle); }
+.app-user__text { display: flex; flex-direction: column; font-size: 12px; line-height: 16px; }
+.app-user__text > span:last-child { color: var(--ink-subtle); }
+
+/* ── الإدارة (Phase 2, task 2) ── */
+.admin-tabs { padding-inline: 0; }
+.admin-tabs a { text-decoration: none; }
+.admin-tabs a[aria-current="page"] { color: var(--ink); }
+.admin-tabs a[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 2px; background: var(--primary); }
+.admin-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-5); align-items: start; }
+.admin-split > :only-child { grid-column: 1 / -1; }
+.admin-user { display: flex; align-items: center; gap: var(--space-2); line-height: 18px; padding-block: var(--space-2); }
+.admin-table td { white-space: normal; }
+.admin-edit__body { display: flex; flex-direction: column; gap: var(--space-4); }
+.admin-edit__group { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.admin-edit__group .sm-field { align-self: stretch; }
+.admin-edit__foot { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
+.admin-note { height: auto; padding-block: var(--space-2); }
+.admin-note textarea { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
+.admin-roles tbody tr { cursor: default; }
+.admin-roles tbody tr:hover td { background: transparent; }
+.admin-yes { color: var(--success); vertical-align: middle; }
+.admin-no { color: var(--ink-disabled); vertical-align: middle; }
+.admin-filters { flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.admin-log tbody tr { cursor: default; }
+.admin-log__text { min-width: 220px; }
+/* Narrower: the avatar alone, the name and role stay for screen readers (the button's name). */
+@media (max-width: 1280px) { .app-user__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@media (max-width: 900px) { .admin-split { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .auth-side { padding: var(--space-6); gap: var(--space-4); flex-basis: 100%; }
+  .auth-side .sm-hero__title { font-size: 22px; line-height: 32px; }
+  .auth-main { padding: var(--space-6) var(--space-4); }
+  .admin-tabs { overflow-x: auto; scrollbar-width: none; }
+  .admin-tabs a { white-space: nowrap; }
+}

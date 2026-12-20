@@ -1,7 +1,7 @@
 // Command palette (Phase 2, task 7): Ctrl K (⌘K) from any screen. Finds citizens and employees as
 // you type, jumps between screens, runs commands. Empty: recent searches (already stored on the
 // device; the palette stores nothing new), navigation and commands. «G C» / «G E» jump directly.
-import { Briefcase, ChartColumn, Clock, CopyCheck, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, User, Users, WandSparkles } from 'lucide-react'
+import { Briefcase, ChartColumn, Clock, CopyCheck, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, User, UserCog, Users, WandSparkles } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import type { EmployeesResponse, FindResponse } from '../db/protocol.ts'
@@ -10,6 +10,8 @@ import { age, ago, count, employeesCount, results } from '../ui/format.ts'
 import type { NameParts } from '../ui/OpenName.tsx'
 import type { Recent } from '../ui/recent.ts'
 import type { Screen } from '../ui/TopBar.tsx'
+import { canSee } from '../auth/accounts.ts'
+import { useUser } from '../auth/session.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 const ALL_SHOWN = 5 // rows per group when the scope is «الكل»
@@ -92,6 +94,8 @@ function Body(p: Props) {
   const [data, setData] = useState<Data | null>(null)
   const base = useId()
   const query = q.trim()
+  const role = useUser().role
+  const emps = canSee(role, 'employees')
 
   useEffect(() => {
     if (!query || !p.ready) return
@@ -99,11 +103,11 @@ function Body(p: Props) {
     const t = setTimeout(() => {
       Promise.all([
         validate(query) ? null : db.find(query, { smart: p.smart }),
-        db.findEmployees(query, { smart: p.smart }),
+        emps ? db.findEmployees(query, { smart: p.smart }) : null,
       ]).then(([people, emps]) => { if (live) setData({ q: query, people: people && !people.error ? people : null, emps }) }, () => {})
     }, 120)
     return () => { live = false; clearTimeout(t) }
-  }, [query, p.ready, p.smart])
+  }, [query, p.ready, p.smart, emps])
 
   const close = (then: () => void) => { p.onClose(); then() }
   const shown = query ? data : null
@@ -118,7 +122,8 @@ function Body(p: Props) {
     { key: 'geo', icon: <MapPinned size={15} {...ic} />, main: 'المستكشف الجغرافي', run: () => close(() => p.onNavigate('geo')) },
     { key: 'dups', icon: <CopyCheck size={15} {...ic} />, main: 'كشف التكرار', run: () => close(() => p.onNavigate('dups')) },
     { key: 'metrics', icon: <ChartColumn size={15} {...ic} />, main: 'مؤشرات النجاح', run: () => close(() => p.onNavigate('metrics')) },
-  ]
+    { key: 'admin', icon: <UserCog size={15} {...ic} />, main: 'الإدارة: المستخدمون وسجل الاطلاع', run: () => close(() => p.onNavigate('admin')) },
+  ].filter(n => canSee(role, (n.key === 'people' ? 'results' : n.key) as Screen))
   const commands: Item[] = [
     { key: 'theme', icon: <Moon size={15} {...ic} />, main: 'تبديل المظهر (فاتح / داكن)', run: () => close(p.onToggleTheme) },
   ]
@@ -230,7 +235,7 @@ function Body(p: Props) {
       </div>
       {query && (
         <div className="sm-palette__scope sm-chips" role="group" aria-label="النطاق">
-          {([['all', 'الكل', null], ['people', 'المواطنون', peopleTotal], ['employees', 'الموظفون', empTotal], ['commands', 'أوامر', null]] as const).map(([s, label, n]) => (
+          {([['all', 'الكل', null], ['people', 'المواطنون', peopleTotal], ['employees', 'الموظفون', empTotal], ['commands', 'أوامر', null]] as const).filter(([s]) => emps || s !== 'employees').map(([s, label, n]) => (
             <button key={s} type="button" className="sm-chip" aria-pressed={scope === s} onClick={() => { setScope(s); setActive(0) }}>
               {label}{n !== null && shown && <span className="sm-chip__count">{count(n)}</span>}
             </button>

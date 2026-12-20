@@ -12,6 +12,8 @@ import { age, residents } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { useMedia } from '../ui/useMedia.ts'
+import { audit } from '../auth/audit.ts'
+import { useCan } from '../auth/session.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -63,6 +65,9 @@ function Page({ p, here, title, sub, body }: {
   const loaded = useFamily(p.rid, ready)
   const family = loaded && 'family' in loaded ? loaded.family : null
   const error = loaded && 'error' in loaded ? loaded.error : p.status && !ready ? 'الفهرس المحلي غير جاهز.' : null
+  // One «اطلاع» for the page, on the selected person (not one per resident or relative shown).
+  const person = family?.person
+  useEffect(() => { if (person) audit('view', `${fullName(person) || 'سجل بلا اسم'} · ${here}`, person.id) }, [person, here])
   return (
     <main className="app-page family-page" aria-busy={!loaded && !error}>
       <nav aria-label="مسار التنقل" className="caption app-crumbs">
@@ -98,7 +103,7 @@ function Note({ children }: { children: ReactNode }) {
   )
 }
 
-const EmployeeBadge = () => <span className="sm-badge sm-badge--accent"><Briefcase size={12} {...ic} />موظف</span>
+const EmployeeBadge = () => useCan()('employees') ? <span className="sm-badge sm-badge--accent"><Briefcase size={12} {...ic} />موظف</span> : null
 
 // ── سكان المنزل ──
 

@@ -1,8 +1,8 @@
 // «كشف التكرار» (Phase 2, task 11): pairs of records suspected to be the same person, computed when the index is
 // built (scripts/build.ts, duplicatePairs). Reviews are kept on this device (src/ui/reviews.ts). The app never
 // changes or merges records: corrections happen at the civil registry.
-import { ChartColumn, CopyCheck, GitCompare, Info } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CopyCheck, GitCompare, Info } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { PAGE_SIZE } from '../db/query.ts'
 import type { DupRow, PersonRow, Status } from '../db/protocol.ts'
@@ -24,7 +24,8 @@ interface Props {
   onChange: (patch: { filter?: DupFilter; page?: number }) => void
   /** Opens the compare screen for a pair; queue = the pairs after it in the list, to review next. */
   onCompare: (pair: Pair, queue: Pair[]) => void
-  onMetrics: () => void
+  /** The admin area's tabs. */
+  tabs: ReactNode
 }
 
 /** Pairs to review one after another from the compare screen (kept in the history state, so capped). */
@@ -103,8 +104,8 @@ export function Duplicates(p: Props) {
       <div className="app-page__head" style={{ flexWrap: 'wrap' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>كشف التكرار</h1>
         <span className="body-sm" style={{ color: 'var(--ink-muted)', flex: 1 }}>سجلات يُشتبه أنها لنفس الشخص</span>
-        <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" onClick={p.onMetrics}><ChartColumn size={14} {...ic} />مؤشرات النجاح</button>
       </div>
+      {p.tabs}
       {error ? (
         <Empty icon={<Info size={28} {...ic} />} title="تعذّر عرض الصفحة" text={error} />
       ) : (

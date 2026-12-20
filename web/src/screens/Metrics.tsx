@@ -1,7 +1,7 @@
 // «مؤشرات النجاح» (Phase 2, task 12): how citizen searches went on this device in the last 14 days, from the
-// local event log (src/ui/metrics.ts). Until users come in step 6g, the figures cover everyone using this device.
-import { ChartColumn, CircleCheck, CopyCheck, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+// local event log (src/ui/metrics.ts). The figures cover everyone using this device.
+import { ChartColumn, CircleCheck, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { count } from '../ui/format.ts'
 import { clearEvents, kindText, loadEvents, PERIOD_DAYS, REASONS, summarize, TARGET } from '../ui/metrics.ts'
 import { Empty } from '../ui/Pager.tsx'
@@ -19,7 +19,7 @@ function gridStep(max: number) {
   return [1, 2, 5, 10].map(m => m * p).find(s => s >= raw)!
 }
 
-export function Metrics({ onDups }: { onDups: () => void }) {
+export function Metrics({ tabs }: { tabs: ReactNode }) {
   const [events, setEvents] = useState(() => loadEvents())
   const s = summarize(events)
 
@@ -61,8 +61,8 @@ export function Metrics({ onDups }: { onDups: () => void }) {
       <div className="app-page__head" style={{ flexWrap: 'wrap' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>مؤشرات النجاح</h1>
         <span className="body-sm" style={{ color: 'var(--ink-muted)', flex: 1 }}>آخر {PERIOD_DAYS} يومًا · هذا الجهاز</span>
-        <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" onClick={onDups}><CopyCheck size={14} {...ic} />كشف التكرار</button>
       </div>
+      {tabs}
 
       <div className="sm-stats">
         {stat('معدل إتمام البحث', s.completion === null ? null : pct(s.completion), 'الهدف: 95% فأكثر',

@@ -8,6 +8,7 @@ const stat = (page: Page, label: string) => page.locator('.sm-stat', { hasText: 
 
 async function openDups(page: Page) {
   await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'الإدارة' }).click()
+  await page.getByRole('navigation', { name: 'أقسام الإدارة' }).getByRole('link', { name: 'كشف التكرار' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('كشف التكرار')
   await expect(stat(page, 'احتمال عالٍ')).toHaveText('2')
 }

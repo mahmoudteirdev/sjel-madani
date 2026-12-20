@@ -10,6 +10,8 @@ import { Missing } from '../ui/Missing.tsx'
 import { Empty } from '../ui/Pager.tsx'
 import { decisionText, fieldMatch, loadReviews, pairHash, saveReview, type Decision, type Review } from '../ui/reviews.ts'
 import { toast } from '../ui/toast.ts'
+import { audit } from '../auth/audit.ts'
+import { useCan, useUser } from '../auth/session.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -49,6 +51,8 @@ type Loaded = { people: [PersonRow, PersonRow]; hash: string; review: Review | n
 export function Compare(p: Props) {
   const ready = p.status?.ready === true
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const user = useUser()
+  const can = useCan()
 
   useEffect(() => {
     if (!ready) return
@@ -56,21 +60,23 @@ export function Compare(p: Props) {
     db.people([p.a, p.b]).then(async ps => {
       if (ps.length !== 2) { if (live) setLoaded({ missing: true }); return }
       const hash = await pairHash(ps[0].id, ps[1].id)
-      if (live) setLoaded({ people: [ps[0], ps[1]], hash, review: loadReviews()[hash] ?? null })
+      if (!live) return
+      setLoaded({ people: [ps[0], ps[1]], hash, review: loadReviews()[hash] ?? null })
+      for (const x of ps) audit('view', `${[x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') || 'سجل بلا اسم'} · مقارنة`, x.id)
     }, (e: Error) => { if (live) setLoaded({ error: e.message }) })
     return () => { live = false }
   }, [p.a, p.b, ready])
 
   const decide = (d: Decision) => {
     if (!loaded || !('hash' in loaded)) return
-    saveReview(loaded.hash, d)
+    saveReview(loaded.hash, d, user.name)
     toast({ kind: 'success', title: 'تم حفظ القرار', text: decisionText(d) })
     p.onDone()
   }
 
   const error = loaded && 'error' in loaded ? loaded.error : p.status && !ready ? 'الفهرس المحلي غير جاهز.' : null
   const pair = loaded && 'people' in loaded ? loaded.people : null
-  const rows = pair ? FIELDS.map(f => {
+  const rows = pair ? FIELDS.filter(f => can('employees') || f.label !== 'الربط الوظيفي').map(f => {
     const [x, y] = [f.value(pair[0]), f.value(pair[1])]
     return { ...f, x, y, kind: !x && !y ? 'none' as const : fieldMatch(x, y, !!f.names) }
   }) : []

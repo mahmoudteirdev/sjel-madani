@@ -11,6 +11,7 @@ import { formatId } from '../search/search.ts'
 import { count } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Pager } from '../ui/Pager.tsx'
+import { audit } from '../auth/audit.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -194,7 +195,12 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
     if (!ready) return
     let live = true
     db.lookupIds(unique).then(
-      r => { if (live) setFound({ ids: unique, byId: new Map(r.people.map(x => [x.id, x])) }) },
+      r => {
+        if (!live) return
+        setFound({ ids: unique, byId: new Map(r.people.map(x => [x.id, x])) })
+        // One entry for the whole list (never one per ID): the count asked and the count found.
+        audit('search', `بحث جماعي: ${ids(unique.length)} · ${count(r.people.length)} مطابق`)
+      },
       (e: Error) => { if (live) setError(e.message) },
     )
     return () => { live = false }

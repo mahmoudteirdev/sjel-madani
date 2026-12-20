@@ -8,7 +8,7 @@ const stat = (page: Page, head: string) => page.locator('.sm-stat', { hasText: h
 
 async function openMetrics(page: Page) {
   await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'الإدارة' }).click()
-  await page.getByRole('button', { name: 'مؤشرات النجاح' }).click()
+  await page.getByRole('navigation', { name: 'أقسام الإدارة' }).getByRole('link', { name: 'مؤشرات النجاح' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('مؤشرات النجاح')
 }
 

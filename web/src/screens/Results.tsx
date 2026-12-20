@@ -15,6 +15,7 @@ import { useRowSelection } from '../ui/useRowSelection.ts'
 import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
+import { useCan } from '../auth/session.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -65,6 +66,7 @@ const govLabel = (c: GovCount | undefined, gov: number | null) =>
 
 export function Results(p: Props) {
   const { query, smart, filter, page } = p
+  const can = useCan()
   const ready = p.status?.ready === true
   const place = useMemo(() => filter?.place ? { area: filter.place.area, hood: filter.place.hood } : undefined, [filter])
   const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${place ? `${place.area}/${place.hood}` : ''}|${page}`
@@ -150,7 +152,7 @@ export function Results(p: Props) {
           {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
         </span>
         <button type="button" className="sm-btn sm-btn--sm" onClick={p.onGeo}><MapPinned size={14} {...ic} />المستكشف الجغرافي</button>
-        <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}><ListChecks size={14} {...ic} />بحث جماعي بقائمة هويات</button>
+        {can('bulk') && <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}><ListChecks size={14} {...ic} />بحث جماعي بقائمة هويات</button>}
       </div>
 
       {query && (
@@ -322,7 +324,9 @@ function PickBox({ row, picked, pickDisabled, onPick }: Pick<ItemProps, 'row' | 
   )
 }
 
-const employee = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
+const badge = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
+/** «موظف» shows employment, so only to roles that may see the employees directory. */
+const Employee = () => useCan()('employees') ? badge : null
 
 function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
   return (
@@ -335,7 +339,7 @@ function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemPr
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
       <td>{row.gov ?? <Missing />}</td>
       <td>{row.area ?? <Missing />}</td>
-      <td>{row.eid && employee}</td>
+      <td>{row.eid && <Employee />}</td>
     </tr>
   )
 }
@@ -350,7 +354,7 @@ function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemP
           <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
           <span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span>
         </div>
-        {row.eid && employee}
+        {row.eid && <Employee />}
         <PickBox row={row} {...pick} />
       </div>
       <div className="sm-rcard__meta">

@@ -9,6 +9,7 @@ import { age } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { copyId } from '../ui/toast.ts'
 import { DrawerShell, type DrawerNav } from './DrawerShell.tsx'
+import { audit } from '../auth/audit.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -31,6 +32,7 @@ function Card({ row, onOpenPerson }: { row: EmployeeRow; onOpenPerson: (id: stri
   const nameRef = useRef<HTMLHeadingElement>(null)
   const name = [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ')
   useEffect(() => nameRef.current?.focus(), [])
+  useEffect(() => audit('view', `${name || 'موظف بلا اسم'} · موظف${row.eid ? ` ${row.eid}` : ''}`, row.id), [name, row.eid, row.id])
   useEffect(() => {
     let live = true
     db.employee(row.rid).then(d => { if (live) setDetail(d) }, () => {})
@@ -95,7 +97,7 @@ function Card({ row, onOpenPerson }: { row: EmployeeRow; onOpenPerson: (id: stri
           </button>
         )}
         {row.eid && (
-          <button type="button" className="sm-btn" onClick={e => copyId(row.eid!, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'), 'eid')}>
+          <button type="button" className="sm-btn" onClick={async e => { if (await copyId(row.eid!, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'), 'eid')) audit('copy', `الرقم الوظيفي ${row.eid}`) }}>
             <Copy size={16} {...ic} />نسخ الرقم الوظيفي
           </button>
         )}

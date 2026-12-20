@@ -1,10 +1,13 @@
-import { Briefcase, ChevronRight, Command, Ellipsis, LayoutDashboard, Moon, Sun, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Briefcase, ChevronRight, Command, Ellipsis, LayoutDashboard, LockKeyhole, LogOut, Moon, Sun, Users } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
 import type { Theme } from './theme.ts'
+import { canSee, ROLE_TEXT } from '../auth/accounts.ts'
+import { useUser } from '../auth/session.ts'
 
-export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics'
+export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics' | 'admin'
+const ADMIN_SCREENS: Screen[] = ['admin', 'dups', 'metrics']
 
 interface Props {
   screen: Screen
@@ -14,6 +17,8 @@ interface Props {
   theme: Theme
   onToggleTheme: () => void
   onOpenPalette: () => void
+  onLock: () => void
+  onSignOut: () => void
 }
 
 // الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
@@ -22,11 +27,12 @@ const later = (l: string) => <a aria-disabled="true" title="قريبًا">{l}</a
 const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
   : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
 
-export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleTheme, onOpenPalette }: Props) {
-  const link = (s: Screen, label: string, icon?: ReactNode) => (
+export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleTheme, onOpenPalette, onLock, onSignOut }: Props) {
+  const user = useUser()
+  const link = (s: Screen, label: string, icon?: ReactNode) => canSee(user.role, s) && (
     <a
       href="/"
-      aria-current={screen === s || (s === 'results' && (screen === 'bulk' || screen === 'household' || screen === 'family' || screen === 'geo')) || (s === 'dups' && screen === 'metrics') ? 'page' : undefined}
+      aria-current={screen === s || (s === 'results' && (screen === 'bulk' || screen === 'household' || screen === 'family' || screen === 'geo')) || (s === 'admin' && ADMIN_SCREENS.includes(screen)) ? 'page' : undefined}
       onClick={e => { e.preventDefault(); onNavigate(s) }}
     >
       {icon}{label}
@@ -49,8 +55,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         {link('results', 'المواطنون')}
         {link('employees', 'الموظفون')}
         {later('التصدير')}
-        {/* «كشف التكرار» is the only admin page so far; users and roles join it in step 6g. */}
-        {link('dups', 'الإدارة')}
+        {link('admin', 'الإدارة')}
         {later('الإعدادات')}
       </nav>
       <span style={{ flex: 1 }} />
@@ -69,6 +74,7 @@ problemText(status)}</span>
         <Command size={18} strokeWidth={1.75} aria-hidden />
       </button>
       {themeButton}
+      <Account onLock={onLock} onSignOut={onSignOut} />
     </header>
 
     {/* Phone (≤640px, spec step 8): a short bar on top and the main navigation at the bottom. */}
@@ -83,7 +89,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : 'المواطنون'}</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : screen === 'admin' ? 'الإدارة' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />
@@ -95,6 +101,7 @@ problemText(status)}</span>
         <span className="sm-status sm-status--danger" style={{ fontSize: 12 }}><span className="sm-status__dot" />{problemText(status)}</span>
       )}
       {themeButton}
+      <Account onLock={onLock} onSignOut={onSignOut} />
     </header>
     <nav className="phone-nav" aria-label="التنقل السفلي">
       {link('home', 'الرئيسية', <LayoutDashboard size={20} strokeWidth={1.75} aria-hidden />)}
@@ -103,5 +110,36 @@ problemText(status)}</span>
       <a aria-disabled="true" title="قريبًا"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
     </nav>
     </>
+  )
+}
+
+/** The signed-in user: name and role, «قفل الجلسة» and «تسجيل الخروج». */
+function Account({ onLock, onSignOut }: { onLock: () => void; onSignOut: () => void }) {
+  const user = useUser()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }
+    addEventListener('pointerdown', onDown)
+    addEventListener('keydown', onKey)
+    return () => { removeEventListener('pointerdown', onDown); removeEventListener('keydown', onKey) }
+  }, [open])
+  const pick = (f: () => void) => () => { setOpen(false); f() }
+  return (
+    <div className="app-user" ref={ref}>
+      <button type="button" className="app-user__button" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <span className="sm-avatar" aria-hidden="true">{user.name.trim()[0]}</span>
+        <span className="app-user__text"><span className="app-sr">الحساب: </span><b>{user.name}</b> <span>{ROLE_TEXT[user.role]}</span></span>
+      </button>
+      {open && (
+        <div className="sm-panel app-user__menu">
+          <div className="app-user__who"><b>{user.name}</b><span className="caption">{ROLE_TEXT[user.role]} · <span className="sm-mono">{user.username}</span></span></div>
+          <button type="button" className="sm-btn sm-btn--ghost" onClick={pick(onLock)}><LockKeyhole size={16} strokeWidth={1.75} aria-hidden />قفل الجلسة</button>
+          <button type="button" className="sm-btn sm-btn--ghost" onClick={pick(onSignOut)}><LogOut size={16} strokeWidth={1.75} aria-hidden />تسجيل الخروج</button>
+        </div>
+      )}
+    </div>
   )
 }

@@ -1,4 +1,4 @@
-// عمليات البحث الأخيرة: آخر 10 على الجهاز (قرار المستخدم)، مع «مسح السجل».
+// عمليات البحث الأخيرة: آخر 10 على الجهاز (قرار المستخدم)، مع «مسح السجل». Each signed-in user has their own list.
 
 export interface Recent {
   q: string
@@ -10,7 +10,12 @@ export interface Recent {
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-const KEY = 'sjel.recent'
+let KEY = 'sjel.recent'
+/** Whose list is read and written from now on (step 6g). The list from before accounts belonged to nobody: dropped. */
+export function setRecentOwner(userId: string, store: Store = localStorage) {
+  store.removeItem('sjel.recent')
+  KEY = `sjel.recent.${userId}`
+}
 export const MAX_RECENT = 10
 
 const valid = (r: unknown): r is Recent => {

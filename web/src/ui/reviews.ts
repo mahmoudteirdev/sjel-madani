@@ -5,7 +5,8 @@ import { normalize } from '../search/search.ts'
 import { count } from './format.ts'
 
 export type Decision = 'same' | 'different'
-export interface Review { d: Decision; at: number }
+/** by: who decided (step 6g); reviews from before accounts have none. */
+export interface Review { d: Decision; at: number; by?: string }
 export type Reviews = Record<string, Review>
 
 const KEY = 'sjel.dupReviews'
@@ -19,8 +20,8 @@ export function loadReviews(): Reviews {
   }
 }
 
-export function saveReview(hash: string, d: Decision): Reviews {
-  const all = { ...loadReviews(), [hash]: { d, at: Date.now() } }
+export function saveReview(hash: string, d: Decision, by: string): Reviews {
+  const all = { ...loadReviews(), [hash]: { d, at: Date.now(), by } }
   localStorage.setItem(KEY, JSON.stringify(all))
   return all
 }

@@ -4,6 +4,7 @@ import type { IndexStats, Status } from '../db/protocol.ts'
 import { formatId } from '../search/search.ts'
 import { ago, compact, count, results, size } from '../ui/format.ts'
 import type { Recent } from '../ui/recent.ts'
+import { useCan } from '../auth/session.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
 
@@ -27,12 +28,19 @@ interface Props {
   imported: boolean
 }
 
+/** The index panel's part of the props (also used by the first-run screen). */
+export type IndexProps = Pick<Props, 'status' | 'stats' | 'lastMs' | 'onImport' | 'importing' | 'importError' | 'imported'> & {
+  /** Only admins import or update the index; others see its state. */
+  canUpdate: boolean
+}
+
 /** سبب تعذّر فتح التخزين، إن وُجد. */
 const problemOf = (s: Status | null) => (s && !s.ready ? s.problem : undefined)
 
 export function Home(p: Props) {
   const ready = p.status?.ready === true
   const [scope, setScope] = useState<'people' | 'employees'>('people')
+  const can = useCan()
   return (
     <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1200, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <section className="sm-hero" style={{ padding: 'var(--space-10) clamp(20px, 4vw, 40px)' }}>
@@ -52,7 +60,7 @@ export function Home(p: Props) {
               key="employees" smart={p.smart} onSmartChange={p.onSmartChange} onSubmit={q => p.onSearchEmployees(q, p.smart)} disabled={!ready}
               label="بحث بالاسم أو الرقم الوظيفي أو رقم الهوية" placeholder="الاسم، الرقم الوظيفي، أو رقم الهوية" validate={() => null}
             />}
-        <div className="sm-chips sm-chips--on-navy" role="group" aria-label="نطاق البحث">
+        {can('employees') && <div className="sm-chips sm-chips--on-navy" role="group" aria-label="نطاق البحث">
           <button type="button" className="sm-chip" aria-pressed={scope === 'people'} onClick={() => setScope('people')}>
             <Users size={14} {...ic} />المواطنون
             {p.stats && <span className="sm-chip__count sm-num">{compact(p.stats.people)}</span>}
@@ -61,7 +69,7 @@ export function Home(p: Props) {
             <Briefcase size={14} {...ic} />الموظفون
             {p.stats && <span className="sm-chip__count sm-num">{count(p.stats.employees)}</span>}
           </button>
-        </div>
+        </div>}
       </section>
 
       {p.stats && (
@@ -78,7 +86,7 @@ export function Home(p: Props) {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)', alignItems: 'flex-start' }}>
         {ready && <RecentPanel recent={p.recent} onSearch={p.onSearch} onClear={p.onClearRecent} />}
-        <IndexPanel {...p} />
+        <IndexPanel {...p} canUpdate={can('admin')} />
       </div>
     </main>
   )
@@ -131,7 +139,7 @@ function RecentPanel({ recent, onSearch, onClear }: { recent: Recent[]; onSearch
   )
 }
 
-function IndexPanel(p: Props) {
+export function IndexPanel(p: IndexProps) {
   const file = useRef<HTMLInputElement>(null)
   const ready = p.status?.ready === true
   // الفهرس القديم يُستبدل بالاستيراد؛ القفل وعدم الدعم لا يحلّهما إلا إعادة التحميل.
@@ -173,6 +181,8 @@ function IndexPanel(p: Props) {
             <span className="body-sm">استيراد <span className="sm-num">{size(p.importing.done)}</span> من <span className="sm-num">{size(p.importing.size)}</span></span>
             <div className="sm-stat__bar"><i style={{ width: `${p.importing.size ? (100 * p.importing.done) / p.importing.size : 0}%`, background: 'var(--accent)' }} /></div>
           </div>
+        ) : !p.canUpdate ? (
+          <span className="caption" style={{ color: 'var(--ink-subtle)' }}>يستورد مدير النظام الفهرس ويحدّثه.</span>
         ) : (
           <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
             <button type="button" className="sm-btn sm-btn--accent" onClick={() => file.current?.click()}>
@@ -185,7 +195,7 @@ function IndexPanel(p: Props) {
             <input ref={file} type="file" accept=".sqlite" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) p.onImport(f) }} />
           </div>
         )}
-        {!ready && !p.importing && p.status !== null && !blocked && (
+        {!ready && !p.importing && p.status !== null && !blocked && p.canUpdate && (
           <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
             {problem === 'outdated' ? 'بُني الفهرس المستورد بإصدار أقدم. ' : ''}اختر ملف الفهرس <span className="sm-mono">sjel-index.sqlite</span> لبدء البحث.
           </p>
