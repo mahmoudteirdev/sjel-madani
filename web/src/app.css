@@ -1,5 +1,14 @@
 /* App-level base. Colours and sizes come only from tokens.css. */
-body { margin: 0; min-height: 100vh; }
+body { margin: 0; min-height: calc(100vh / var(--zoom)); }
+
+/* «حجم الخط» (settings): sizes are in px, so the page is zoomed. vh does not follow the zoom, so divide it. */
+:root { --zoom: 1; }
+@media screen {
+  :root[data-font="large"] { --zoom: 1.125; zoom: 1.125; }
+  :root[data-font="larger"] { --zoom: 1.25; zoom: 1.25; }
+}
+/* An ID with its «إظهار» button (privacy mode). */
+.id-text { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Gaps in the design system, filled with existing tokens (to be added to bundle.css):
    - search bar error state: the spec names `is-err` (danger border) but bundle.css has no rule;
@@ -18,16 +27,21 @@ body { margin: 0; min-height: 100vh; }
 
 /* Long names in the results table: one line, ellipsis, full name in the title tooltip (spec, edge cases). */
 .cell-clip { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+/* Hidden labels in a wide table (the «—» of an empty cell) scroll with it instead of widening the page. */
+.sm-tablescroll { position: relative; }
+.sm-tablescroll:focus-visible { outline-offset: -2px; }
 .sm-pager__p:disabled { color: var(--ink-disabled); background: transparent; cursor: not-allowed; }
 
 /* Results + person drawer (spec, section 4). ≥1024px: side by side, the table stays visible.
    641–1023px and below: the drawer slides over the page from the end side, with a scrim that closes it. */
 .results-split { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
 .results-split__main { flex: 999 1 560px; min-width: 0; }
+/* Side by side at every text size: without this, larger text would push the card under the table. */
+@media (min-width: 1024px) { .results-split { flex-wrap: nowrap; } }
 .results-drawer {
   flex: 1 1 380px; max-width: var(--drawer-w); box-shadow: none; border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong); overflow: hidden;
-  position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4));
+  position: sticky; top: var(--space-4); max-height: calc(100vh / var(--zoom) - 2 * var(--space-4));
   animation: drawer-in 220ms ease-out;
 }
 .results-scrim { display: none; }
@@ -242,7 +256,7 @@ body { margin: 0; min-height: 100vh; }
 
 /* ── Sign-in, lock and first run (Phase 2, tasks 1 and 5) ── */
 .app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.auth-page { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--surface); }
+.auth-page { min-height: calc(100vh / var(--zoom)); display: flex; flex-wrap: wrap; background: var(--surface); }
 .auth-side {
   flex: 1 1 420px; background: var(--navy-deep); color: var(--on-navy); padding: var(--space-12) clamp(24px, 5vw, 64px);
   display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-8);
@@ -319,7 +333,7 @@ body { margin: 0; min-height: 100vh; }
 }
 
 /* Export (Phase 2, task 6): the dialog and «سجل التصدير». */
-.export-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; color: var(--ink); box-shadow: var(--shadow-lg); overflow: auto; }
+.export-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh / var(--zoom) - 48px); margin: auto; padding: 0; color: var(--ink); box-shadow: var(--shadow-lg); overflow: auto; }
 .export-dialog:not([open]) { display: none; }
 .export-dialog::backdrop { background: var(--overlay); }
 .export-dialog__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); }
@@ -374,3 +388,20 @@ body { margin: 0; min-height: 100vh; }
   .print-root { position: static; width: auto; visibility: visible; z-index: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-mark { position: fixed; }
 }
+
+/* «الإعدادات» (Phase 2, task 4) */
+.settings-split { display: flex; gap: var(--space-6); align-items: flex-start; }
+.settings-nav { flex: none; width: 200px; padding: var(--space-2); gap: 2px; position: sticky; top: var(--space-4); }
+.settings-nav .sm-nav__item { height: 36px; }
+.settings-sections { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.settings-section { padding: var(--space-5) var(--space-6); gap: var(--space-2); scroll-margin-top: var(--space-4); }
+.settings-section > h2 { margin: 0; display: flex; gap: var(--space-2); align-items: center; outline: none; }
+.settings-section > h2 > svg { color: var(--ink-subtle); }
+.settings-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--border); }
+.settings-row:last-child { border-bottom: 0; }
+.settings-row__text { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; }
+.settings-about { margin: var(--space-2) 0 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); color: var(--ink-muted); }
+.settings-link { flex-direction: row; align-items: center; gap: var(--space-3); min-height: 48px; padding-inline: var(--space-4); font: inherit; font-size: 14px; font-weight: 500; color: var(--ink); text-align: start; cursor: pointer; }
+.settings-link > span { flex: 1; }
+@media (max-width: 800px) { .settings-nav { display: none; } }
+@media (max-width: 640px) { .settings-section { padding: var(--space-4); } }

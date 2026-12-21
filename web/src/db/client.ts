@@ -63,6 +63,8 @@ export const db = {
   govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
   household: (rid: number, offset = 0) => read<HouseholdPage>({ type: 'household', rid, offset }),
   stats: () => call<IndexStats>({ type: 'stats' }),
+  /** Reads the whole index: whether SQLite finds no damage in it. */
+  check: () => read<boolean>({ type: 'check' }),
   findEmployees: (query: string, { smart = true, unlinked = false, offset = 0, limit }: { smart?: boolean; unlinked?: boolean; offset?: number; limit?: number } = {}) =>
     read<EmployeesResponse>({ type: 'findEmployees', query, smart, unlinked, offset, limit }),
   employee: (rid: number) => read<EmployeeDetail | null>({ type: 'employee', rid }),

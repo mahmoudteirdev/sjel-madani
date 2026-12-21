@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
 import type { HouseholdPage, PersonRow } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
+import { IdText } from '../ui/IdText.tsx'
 import { age, count } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { copyId } from '../ui/toast.ts'
@@ -88,7 +88,7 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
             <h2 ref={nameRef} tabIndex={-1} className="sm-drawer__name" style={{ outline: 'none' }}>{name || <Missing />}</h2>
             <div className="sm-idline">
-              <span className="sm-idchip"><span className="sm-mono">{formatId(person.id)}</span><CopyButton id={person.id} /></span>
+              <span className="sm-idchip"><IdText id={person.id} /><CopyButton id={person.id} /></span>
               {person.dob && (
                 <span className="sm-badge"><Calendar size={12} {...ic} /><span className="sm-mono sm-ltr">{person.dob}</span>{years && <> · {years}</>}</span>
               )}
@@ -221,7 +221,7 @@ function Household({ page, loading, offset, onOffset, onPage }: {
             <span className="sm-avatar" aria-hidden="true">{m.first?.[0] ?? '؟'}</span>
             <span className="sm-li__main">
               <span>{[m.first, m.father, m.grand, m.family].filter(Boolean).join(' ') || <Missing />}</span>
-              <span className="sm-li__sub"><span className="sm-mono">{formatId(m.id)}</span>{m.dob && <> · <span className="sm-mono">{m.dob}</span></>}</span>
+              <span className="sm-li__sub"><IdText id={m.id} />{m.dob && <> · <span className="sm-mono">{m.dob}</span></>}</span>
             </span>
           </div>
         ))}

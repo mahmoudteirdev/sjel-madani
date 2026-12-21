@@ -471,6 +471,19 @@ export function getFamily(run: RunSql, rid: number): Family | null {
   }
 }
 
+// ── Integrity check (Phase 2, task 4) ──
+
+/** Whether SQLite finds no damage in the index. A page it cannot read at all throws, which is damage too. */
+export function checkIndex(run: RunSql): boolean {
+  try {
+    const rows = run('PRAGMA quick_check(1)')
+    return rows.length === 1 && Object.values(rows[0])[0] === 'ok'
+  } catch (e) {
+    if (/malformed|not a database|corrupt/i.test((e as Error).message)) return false
+    throw e
+  }
+}
+
 // ── Suspected duplicates (Phase 2, task 11): computed when the index is built (scripts/build.ts, duplicatePairs) ──
 
 /** One pair, a < b. level: 1 = high, 2 = medium; mother: 1 = same mother's name, 0 = missing on one side. */

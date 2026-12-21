@@ -1,9 +1,9 @@
 import { Briefcase, CircleCheck, CircleAlert, Database, History, IdCard, Map as MapIcon, MapPin, RefreshCw, Search, Upload, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { IndexStats, Status } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
 import { ago, compact, count, results, size } from '../ui/format.ts'
 import type { Recent } from '../ui/recent.ts'
+import { shownId } from '../ui/settings.ts'
 import { useCan } from '../auth/session.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { SearchBar } from '../ui/SearchBar.tsx'
@@ -126,7 +126,7 @@ function RecentPanel({ recent, onSearch, onClear }: { recent: Recent[]; onSearch
               <span className="sm-li__icon">{r.kind === 'id' ? <IdCard size={16} {...ic} /> : <Search size={16} {...ic} />}</span>
               <span className="sm-li__main">
                 {r.kind === 'id'
-                  ? <span className="sm-mono" style={{ textAlign: 'end' }}>{formatId(r.q.replace(/\s/g, ''))}</span>
+                  ? <span className="sm-mono" style={{ textAlign: 'end' }}>{shownId(r.q.replace(/\s/g, ''))}</span>
                   : <span>{r.q}</span>}
                 <span className="sm-li__sub">{results(r.total)} · {r.kind === 'id' ? 'رقم هوية' : 'مواطنون'}{r.smart ? '' : ' · مطابقة حرفية'}</span>
               </span>

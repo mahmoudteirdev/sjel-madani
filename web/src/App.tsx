@@ -5,7 +5,7 @@ import { ShieldAlert } from 'lucide-react'
 import { loadUsers, type PublicUser, type Role } from './auth/accounts.ts'
 import { audit, setAuditUser } from './auth/audit.ts'
 import { maskId, pruneLog } from './auth/log.ts'
-import { endSession, IDLE_MS, idleFor, loadSession, startSession, touchSession, UserContext, type Session } from './auth/session.ts'
+import { endSession, idleFor, idleMs, loadSession, startSession, touchSession, UserContext, type Session } from './auth/session.ts'
 import { Admin, AdminTabs, type AdminTab } from './screens/Admin.tsx'
 import { ChangePassword, Lock, Login, Setup } from './screens/Auth.tsx'
 import { Empty } from './ui/Pager.tsx'
@@ -21,12 +21,14 @@ import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
 import { Geo, type GeoSelection } from './screens/Geo.tsx'
 import { Metrics } from './screens/Metrics.tsx'
 import { Palette } from './screens/Palette.tsx'
-import { Results, type Density, type GovFilter } from './screens/Results.tsx'
+import { Results, type GovFilter } from './screens/Results.tsx'
+import { Settings } from './screens/Settings.tsx'
 import { isIdQuery } from './search/search.ts'
 import { results as resultsText } from './ui/format.ts'
 import { logOpen, logSearch } from './ui/metrics.ts'
 import { addRecent, clearRecent, loadRecent, setRecentOwner } from './ui/recent.ts'
-import { applyTheme, initialTheme } from './ui/theme.ts'
+import { getPrefs, setPrefs, setPrefsOwner, usePrefs } from './ui/settings.ts'
+import { useMedia } from './ui/useMedia.ts'
 import { toast } from './ui/toast.ts'
 import { Toasts } from './ui/Toasts.tsx'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
@@ -44,7 +46,7 @@ type DupsView = { screen: 'dups'; filter: DupFilter; page: number }
 type CompareView = { screen: 'compare'; a: number; b: number; from: 'dups' | 'results'; queue: Pair[] }
 type GeoView = { screen: 'geo' } & GeoSelection
 type AdminView = { screen: 'admin'; tab: 'users' | 'roles' | 'log' }
-type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView | GeoView | { screen: 'metrics' } | { screen: 'exports' } | AdminView
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView | GeoView | { screen: 'metrics' } | { screen: 'exports' } | { screen: 'settings' } | AdminView
 
 const HOME: View = { screen: 'home' }
 const NO_BULK: BulkInput = { text: '', source: null, focusLine: null }
@@ -65,7 +67,7 @@ let finds = 0
 const metricKey = (query: string, smart: boolean) => `${query}|${smart}`
 
 function App() {
-  const [auth, setAuth] = useState<Session | null>(() => loadSession())
+  const [auth, setAuth] = useState<Session | null>(() => { const s = loadSession(); setPrefsOwner(s?.user.id ?? null); return s })
   const [hasUsers, setHasUsers] = useState(() => loadUsers().length > 0)
   const [notice, setNotice] = useState<string | null>(null)
   // Marks this sign-in's history entries: Back never brings up what an earlier user had open.
@@ -75,9 +77,11 @@ function App() {
   const [stats, setStats] = useState<IndexStats | null>(null)
   const [recent, setRecent] = useState(() => { if (!auth) return []; setRecentOwner(auth.user.id); return loadRecent() })
   const [lastMs, setLastMs] = useState<number | null>(null)
-  const [smart, setSmart] = useState(true)
-  const [density, setDensity] = useState<Density>('compact')
-  const [theme, setTheme] = useState(initialTheme)
+  const prefs = usePrefs()
+  const [smart, setSmart] = useState(() => getPrefs().smart)
+  const systemDark = useMedia('(prefers-color-scheme: dark)')
+  const theme = prefs.theme === 'system' ? (systemDark ? 'dark' : 'light') : prefs.theme
+  const toggleTheme = () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' })
   const [importing, setImporting] = useState<ImportState | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [imported, setImported] = useState(false)
@@ -86,7 +90,10 @@ function App() {
   // Set when a citizen search is asked for (not when going back to one): its results are logged for the metrics.
   const pendingMetric = useRef(false)
 
-  useEffect(() => applyTheme(theme), [theme])
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.dataset.font = prefs.font
+  }, [theme, prefs.font])
   // «سجل الاطلاع» keeps 365 days.
   useEffect(() => { pruneLog().catch(() => {}) }, [])
 
@@ -123,6 +130,8 @@ function App() {
   }
   const begin = (u: PublicUser) => {
     sid.current = startSession(u.id)
+    setPrefsOwner(u.id)
+    setSmart(getPrefs().smart)
     reset(u.id)
     setNotice(null)
     setHasUsers(true)
@@ -136,6 +145,7 @@ function App() {
     setBulk(NO_BULK)
     setPalette(false)
     setRecent([])
+    setPrefsOwner(null)
     setNotice(why)
     setAuth(null)
   }, [])
@@ -144,7 +154,7 @@ function App() {
     setAuditUser(auth && !auth.locked ? auth.user : null, () => signOut(UNUSUAL))
   }, [auth, signOut])
 
-  // Activity moves the 5-minute deadline; past it, the session locks.
+  // Activity moves the idle deadline; past it, the session locks.
   const active = auth !== null && !auth.locked
   useEffect(() => {
     if (!active) return
@@ -152,7 +162,7 @@ function App() {
     const onActivity = () => { const n = Date.now(); if (n - last > 5000) { last = n; touchSession(n) } }
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
     for (const e of events) addEventListener(e, onActivity, { capture: true, passive: true })
-    const timer = setInterval(() => { if (idleFor() > IDLE_MS) setAuth(a => a && { ...a, locked: true }) }, 5000)
+    const timer = setInterval(() => { if (idleFor() > idleMs()) setAuth(a => a && { ...a, locked: true }) }, 5000)
     return () => {
       for (const e of events) removeEventListener(e, onActivity, { capture: true })
       clearInterval(timer)
@@ -174,7 +184,7 @@ function App() {
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen || !auth || !canSee(auth.user.role, s)) return
-    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : s === 'geo' ? { screen: 'geo' } : s === 'metrics' ? { screen: 'metrics' } : s === 'exports' ? { screen: 'exports' } : s === 'admin' ? { screen: 'admin', tab: 'users' } : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : s === 'geo' ? { screen: 'geo' } : s === 'metrics' ? { screen: 'metrics' } : s === 'exports' ? { screen: 'exports' } : s === 'settings' ? { screen: 'settings' } : s === 'admin' ? { screen: 'admin', tab: 'users' } : results('', smart))
   }
   const onAdminTab = (t: AdminTab) => {
     if (t === 'dups' || t === 'metrics') onNavigate(t)
@@ -260,14 +270,14 @@ function App() {
   return (
     <UserContext.Provider value={auth.user}>
     {/* While locked, the app stays as it was behind the lock (results come back), but out of sight and reach. */}
-    <div inert={auth.locked} aria-hidden={auth.locked || undefined} style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
+    <div inert={auth.locked} aria-hidden={auth.locked || undefined} style={{ minHeight: 'calc(100vh / var(--zoom))', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       <TopBar
         screen={view.screen === 'compare' ? (view.from === 'dups' ? 'dups' : 'results') : view.screen}
         onNavigate={onNavigate}
         status={status}
         lastMs={lastMs}
         theme={theme}
-        onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={toggleTheme}
         onOpenPalette={() => setPalette(true)}
         onLock={() => setAuth({ ...auth, locked: true })}
         onSignOut={() => signOut()}
@@ -317,6 +327,8 @@ function App() {
         <Metrics tabs={tabs('metrics')} />
       ) : view.screen === 'exports' ? (
         <Exports />
+      ) : view.screen === 'settings' ? (
+        <Settings index={{ status, stats, lastMs, onImport, importing, importError, imported }} onSmart={setSmart} onNavigate={onNavigate} />
       ) : view.screen === 'geo' ? (
         <Geo
           status={status}
@@ -380,8 +392,6 @@ function App() {
           smart={view.smart}
           filter={view.filter}
           page={view.page}
-          density={density}
-          onDensity={setDensity}
           onSearch={onSearch}
           onChange={patch => {
             if (patch.smart !== undefined) {
@@ -413,7 +423,7 @@ function App() {
         onOpenPerson={openPerson}
         onOpenEmployee={(query, rid) => go({ ...employees(query, smart), openRid: rid })}
         onNavigate={onNavigate}
-        onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={toggleTheme}
       />}
     </div>
     {auth.locked && <Lock user={auth.user} onUnlocked={u => { touchSession(); setAuth({ ...auth, user: u, locked: false }) }} onSignOut={why => signOut(why ?? null)} />}

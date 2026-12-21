@@ -4,9 +4,9 @@
 import { Briefcase, CircleCheck, CircleHelp, Home, Info, Network, Printer } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { IdText } from '../ui/IdText.tsx'
+import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
 import type { Family, FamilyLink, Gender, PersonRow, Relation, Status } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { age, residents } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
@@ -118,6 +118,8 @@ const residentFields: Field<Resident>[] = [
 ]
 
 export function HouseholdScreen(p: Props) {
+  const { pageSize } = usePrefs()
+  const tableClass = useTableClass()
   const [page, setPage] = useState(0)
   const phone = useMedia('(max-width: 640px)')
   const can = useCan()
@@ -137,7 +139,7 @@ export function HouseholdScreen(p: Props) {
         const RANK: Relation[] = ['grandfather', 'father', 'mother', 'sibling', 'child']
         const rank = (r: PersonRow) => (r.rid === f.person.rid ? -1 : links.has(r.rid) ? RANK.indexOf(links.get(r.rid)!.rel) : RANK.length)
         const sorted = (f.household ?? []).map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(x => x.r)
-        const rows = sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+        const rows = sorted.slice(page * pageSize, (page + 1) * pageSize)
         const residentRows: Resident[] = sorted.map(r => {
           const l = links.get(r.rid)
           return { person: r, relation: r.rid === f.person.rid ? 'الشخص المحدد' : l ? relationLabel(l.rel, l.gender) + (l.sure ? '' : '؟') : '' }
@@ -180,7 +182,7 @@ export function HouseholdScreen(p: Props) {
                             <button type="button" className="row-open">
                               <span className="sm-name">{fullName(r) || <Missing />}</span>
                             </button>
-                            <span className="sm-idcell"><span className="sm-mono">{formatId(r.id)}</span><CopyButton id={r.id} /></span>
+                            <span className="sm-idcell"><IdText id={r.id} /><CopyButton id={r.id} /></span>
                           </div>
                           {rel(r)}
                         </div>
@@ -194,7 +196,7 @@ export function HouseholdScreen(p: Props) {
                   </ul>
                 ) : (
                   <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-                    <table className="sm-table sm-table--compact">
+                    <table className={tableClass}>
                       <thead>
                         <tr>
                           <th scope="col">رقم الهوية</th>
@@ -209,7 +211,7 @@ export function HouseholdScreen(p: Props) {
                       <tbody>
                         {rows.map(r => (
                           <tr key={r.rid} aria-selected={r.rid === f.person.rid || undefined} style={{ cursor: 'default' }}>
-                            <td><span className="sm-idcell"><span className="sm-mono">{formatId(r.id)}</span><CopyButton id={r.id} /></span></td>
+                            <td><span className="sm-idcell"><IdText id={r.id} /><CopyButton id={r.id} /></span></td>
                             <td>
                               <button type="button" className="row-open" onClick={() => p.onOpenPerson(r.id, r.rid)}>
                                 <span className="cell-clip">{fullName(r) || <Missing />}</span>
@@ -226,7 +228,7 @@ export function HouseholdScreen(p: Props) {
                     </table>
                   </div>
                 )}
-                {f.household.length > PAGE_SIZE && <Pager total={f.household.length} page={page} onPage={setPage} />}
+                {f.household.length > pageSize && <Pager total={f.household.length} page={page} onPage={setPage} />}
               </div>
             )}
             {f.household && <Note>«الصلة» يستنتجها التطبيق من اسم الأب والجد والعائلة واسم الأم، وليست حقلًا في السجل. تُعرض للمساعدة ولا تُعتمد رسميًا.</Note>}
@@ -264,7 +266,7 @@ export function FamilyScreen(p: Props) {
                 <button type="button" className="family-card family-card--self" onClick={() => p.onOpenPerson(f.person.id, f.person.rid)}>
                   <span className="caption">الشخص المحدد</span>
                   <b>{fullName(f.person) || <Missing />}</b>
-                  <span className="sm-mono family-card__id">{formatId(f.person.id)}</span>
+                  <span className="sm-mono family-card__id">{shownId(f.person.id)}</span>
                   {f.person.eid && <span className="family-card__badges"><EmployeeBadge /></span>}
                 </button>
                 {of('sibling').map(card)}
@@ -304,7 +306,7 @@ function LinkCard({ link, onOpen }: { link: FamilyLink; onOpen: () => void }) {
     <button type="button" className="family-card" onClick={onOpen}>
       <span className="caption">{relationLabel(link.rel, link.gender)}{link.sameHouse ? '' : ' · منزل آخر'}</span>
       <b>{fullName(x) || <Missing />}</b>
-      <span className="sm-mono family-card__id">{formatId(x.id)}</span>
+      <span className="sm-mono family-card__id">{shownId(x.id)}</span>
       <span className="family-card__badges">
         {link.sure
           ? <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />مؤكد</span>

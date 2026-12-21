@@ -8,7 +8,7 @@ import { useUser } from '../auth/session.ts'
 import { count } from '../ui/format.ts'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { toast } from '../ui/toast.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { usePrefs, useTableClass } from '../ui/settings.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { exportLimit, type Field as ExportField } from '../export/export.ts'
 
@@ -256,6 +256,8 @@ const logFields: ExportField<Entry>[] = [
 const BADGE: Record<Action, string> = { search: '', view: 'sm-badge--info', copy: 'sm-badge--accent', print: '', export: 'sm-badge--warning', alert: 'sm-badge--danger' }
 
 function Log() {
+  const { pageSize } = usePrefs()
+  const tableClass = useTableClass()
   const users = useMemo(() => listUsers(), [])
   const [day, setDay] = useState(() => dayStart(Date.now()))
   const [user, setUser] = useState('')
@@ -330,10 +332,10 @@ function Log() {
           <Empty icon={<ShieldAlert size={28} {...ic} />} title="لا عمليات" text="لا توجد عمليات تطابق هذا التصفية في هذا اليوم." />
         ) : (
           <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-            <table className="sm-table sm-table--compact admin-table admin-log">
+            <table className={`${tableClass} admin-table admin-log`}>
               <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>السجل أو الاستعلام</th><th>الهوية</th></tr></thead>
               <tbody>
-                {(rows ?? []).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(e => (
+                {(rows ?? []).slice(page * pageSize, (page + 1) * pageSize).map(e => (
                   <tr key={e.seq}>
                     <td><span className="sm-num">{clock(e.t)}</span></td>
                     <td>{e.userName}</td>
@@ -346,7 +348,7 @@ function Log() {
             </table>
           </div>
         )}
-        {rows && rows.length > PAGE_SIZE && <Pager total={rows.length} page={page} onPage={setPage} />}
+        {rows && rows.length > pageSize && <Pager total={rows.length} page={page} onPage={setPage} />}
         <p className="caption" style={{ margin: 0, padding: 'var(--space-3) var(--space-4)', color: 'var(--ink-subtle)' }}>
           السجل للقراءة فقط ولا يمكن حذفه من التطبيق. يُحفظ {count(KEEP_DAYS)} يومًا على هذا الجهاز، والهويات فيه مخفية جزئيًا.
         </p>

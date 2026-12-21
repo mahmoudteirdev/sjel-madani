@@ -2,7 +2,8 @@
 import { CircleAlert, Clock, Database, Eye, EyeOff, Info, KeyRound, LockKeyhole, LogIn, LogOut, ShieldAlert, UserPlus, WifiOff } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { changePassword, createUser, login, MIN_PASSWORD, ROLE_TEXT, type LoginResult, type PublicUser } from '../auth/accounts.ts'
-import { IDLE_MS } from '../auth/session.ts'
+import { minutes as minutesText } from '../ui/format.ts'
+import { useDevice } from '../ui/settings.ts'
 import { IndexPanel, type IndexProps } from './Home.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -63,6 +64,7 @@ const Mark = () => (
 
 /** The navy side panel of the sign-in and first-run screens. */
 function Side({ children }: { children?: ReactNode }) {
+  const { idleMinutes } = useDevice()
   return (
     <aside className="auth-side">
       <Mark />
@@ -72,7 +74,7 @@ function Side({ children }: { children?: ReactNode }) {
       </div>
       <div className="body-sm auth-points">
         <span><WifiOff size={16} {...ic} />يعمل دون اتصال من قاعدة بيانات محلية</span>
-        <span><Clock size={16} {...ic} />تُقفل الجلسة بعد {minutes(IDLE_MS)} دقائق من الخمول</span>
+        <span><Clock size={16} {...ic} />تُقفل الجلسة بعد {minutesText(idleMinutes)} من الخمول</span>
         {children}
       </div>
     </aside>
@@ -115,6 +117,7 @@ export function Login({ notice, onSignedIn }: { notice?: string | null; onSigned
 
 /** The idle lock: only the password, or sign out. What was on screen comes back after it. */
 export function Lock({ user, onUnlocked, onSignOut }: { user: PublicUser; onUnlocked: (u: PublicUser) => void; onSignOut: (notice?: string) => void }) {
+  const { idleMinutes } = useDevice()
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -136,7 +139,7 @@ export function Lock({ user, onUnlocked, onSignOut }: { user: PublicUser; onUnlo
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
           <h1 id="lock-t" className="title" style={{ margin: 0 }}>الجلسة مقفلة</h1>
           <p className="body-sm" style={{ margin: 0, color: 'var(--ink-muted)' }}>
-            {user.name} · {ROLE_TEXT[user.role]}. قُفلت بعد {minutes(IDLE_MS)} دقائق من الخمول لحماية البيانات المعروضة.
+            {user.name} · {ROLE_TEXT[user.role]}. قُفلت بعد {minutesText(idleMinutes)} من الخمول لحماية البيانات المعروضة.
           </p>
         </div>
         <Password label="كلمة المرور" value={password} onChange={setPassword} error={error} autoComplete="current-password" autoFocus placeholder="أدخل كلمة المرور للمتابعة" />

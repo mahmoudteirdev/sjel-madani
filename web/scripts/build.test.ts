@@ -1,6 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { findEmployees, findPeople, geo, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, dupPairs, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
+import { checkIndex, findEmployees, findPeople, geo, getEmployee, getHousehold, getPeople, getStats, govCounts, householdPage, getFamily, dupPairs, loadEmployees, lookupIds, type RunSql, type SqlValue } from '../src/db/query.ts'
 import sample from '../src/search/sample-data.json' with { type: 'json' }
 import { normalize, search, type NameRecord, type Person } from '../src/search/search.ts'
 import { buildIndex, idsClose, type Source, type SourceEmployee, type SourcePerson } from './build.ts'
@@ -487,4 +490,25 @@ describe('suspected duplicates', () => {
       '2:403000001/408123456:close=0:mother=0:days=0',
     ])
   })
+})
+
+it('checkIndex: a sound index passes, a damaged one does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sjel-'))
+  const file = join(dir, 'x.sqlite')
+  const check = () => {
+    const db = new DatabaseSync(file, { readOnly: true })
+    try { return checkIndex(((sql, p = []) => db.prepare(sql).all(...p)) as RunSql) } finally { db.close() }
+  }
+  try {
+    const db = new DatabaseSync(file)
+    db.exec("CREATE TABLE t(a TEXT); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO t SELECT 'row ' || i FROM n")
+    db.close()
+    expect(check()).toBe(true)
+    const bytes = readFileSync(file)
+    bytes.fill(0xff, 3 * 4096, 5 * 4096)
+    writeFileSync(file, bytes)
+    expect(check()).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

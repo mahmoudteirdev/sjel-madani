@@ -4,14 +4,15 @@
 import { Check, CircleAlert, CircleCheck, CircleX, ClipboardPaste, Copy, Pencil, Search, TriangleAlert, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { usePrefs, useTableClass } from '../ui/settings.ts'
 import type { PersonRow, Status } from '../db/protocol.ts'
 import { BULK_MAX, check, parseIds, parseSheet, problemText, type Entry } from '../search/bulk.ts'
-import { formatId } from '../search/search.ts'
 import { count } from '../ui/format.ts'
+import { IdText } from '../ui/IdText.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { Pager } from '../ui/Pager.tsx'
 import { audit } from '../auth/audit.ts'
+import { maskId } from '../auth/log.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { personFields, type Field } from '../export/export.ts'
 
@@ -215,6 +216,8 @@ const BADGE: Record<Kind, ReactNode> = {
 function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; unique: string[]; ready: boolean; onCorrect: (line: number) => void }) {
   const [found, setFound] = useState<{ ids: string[]; byId: Map<string, PersonRow> } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { pageSize } = usePrefs()
+  const tableClass = useTableClass()
   const [filter, setFilter] = useState<Filter>('all')
   const [page, setPage] = useState(0)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -244,7 +247,7 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
   const n = (k: Kind) => lines.filter(l => l.kind === k).length
   const counts = { matched: n('matched'), missing: n('missing'), invalid: n('invalid'), dup: n('dup') }
   const shown = lines.filter(l => filter === 'all' || (filter === 'matched' ? l.kind === 'matched' : l.kind !== 'matched'))
-  const pageLines = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  const pageLines = shown.slice(page * pageSize, (page + 1) * pageSize)
 
   if (error) {
     return <div className="sm-empty" role="alert"><span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span><div className="sm-empty__title">تعذّرت المطابقة</div><div className="sm-empty__text">{error}</div></div>
@@ -294,7 +297,7 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
           )}
         </div>
         <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-          <table className="sm-table sm-table--compact" aria-busy={!current}>
+          <table className={tableClass} aria-busy={!current}>
             <thead>
               <tr>
                 <th scope="col">السطر</th>
@@ -331,6 +334,12 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
   )
 }
 
+/** A wrong number stays as typed, so it can be recognised; in privacy mode it is masked like the others. */
+function Id({ entry }: { entry: Entry }) {
+  const { privacy } = usePrefs()
+  return entry.id ? <IdText id={entry.id} /> : <span className="sm-mono">{privacy ? maskId(entry.raw) : entry.raw}</span>
+}
+
 function Row({ line, onCorrect }: { line: Line; onCorrect: (line: number) => void }) {
   const { entry, kind, person } = line
   const name = person && [person.first, person.father, person.grand, person.family].filter(Boolean).join(' ')
@@ -338,7 +347,7 @@ function Row({ line, onCorrect }: { line: Line; onCorrect: (line: number) => voi
   return (
     <tr style={{ cursor: 'default' }}>
       <td className="sm-num">{entry.line}</td>
-      <td><span className="sm-mono">{entry.id ? formatId(entry.id) : entry.raw}</span></td>
+      <td><Id entry={entry} /></td>
       <td>{BADGE[kind]}</td>
       <td>{name ? <b>{name}</b> : <Missing />}</td>
       <td style={{ color: 'var(--ink-muted)' }}>{note || <Missing />}</td>

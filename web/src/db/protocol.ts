@@ -17,6 +17,7 @@ export type Request =
   | { id: number; type: 'govCounts'; query: string; smart: boolean }
   | { id: number; type: 'household'; rid: number; offset: number }
   | { id: number; type: 'stats' }
+  | { id: number; type: 'check' }
   | { id: number; type: 'findEmployees'; query: string; smart: boolean; unlinked: boolean; offset: number; limit?: number }
   | { id: number; type: 'employee'; rid: number }
   | { id: number; type: 'lookupIds'; ids: string[] }

@@ -4,9 +4,9 @@
 import { CopyCheck, GitCompare, Info } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { IdText } from '../ui/IdText.tsx'
+import { usePrefs, useTableClass } from '../ui/settings.ts'
 import type { DupRow, PersonRow, Status } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
 import { count } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
@@ -62,6 +62,8 @@ const hashOf = async (r: DupRow) => {
 
 export function Duplicates(p: Props) {
   const ready = p.status?.ready === true
+  const { pageSize } = usePrefs()
+  const tableClass = useTableClass()
   const [list, setList] = useState<Listed[] | { error: string } | null>(null)
   const [reviews] = useState<Reviews>(loadReviews)
   const [people, setPeople] = useState<Map<number, PersonRow>>(new Map())
@@ -79,7 +81,9 @@ export function Duplicates(p: Props) {
   const reviewed = all?.filter(x => reviews[x.hash]) ?? []
   const open = (level: 1 | 2) => all?.filter(x => x.row.level === level && !reviews[x.hash]) ?? []
   const shown = p.filter === 'reviewed' ? reviewed : open(p.filter === 'high' ? 1 : 2)
-  const rows = shown.slice(p.page * PAGE_SIZE, (p.page + 1) * PAGE_SIZE)
+  // The page number comes back through the browser history: the list or the rows per page may have changed since.
+  const page = Math.min(p.page, Math.max(0, Math.ceil(shown.length / pageSize) - 1))
+  const rows = shown.slice(page * pageSize, (page + 1) * pageSize)
   const rids = rows.flatMap(x => [x.row.a, x.row.b])
   const ridKey = rids.join(',')
 
@@ -103,7 +107,7 @@ export function Duplicates(p: Props) {
     </div>
   )
   const compare = (i: number) => {
-    const at = p.page * PAGE_SIZE + i
+    const at = page * pageSize + i
     const pair = (x: Listed) => ({ a: x.row.a, b: x.row.b })
     p.onCompare(pair(shown[at]), shown.slice(at + 1, at + 1 + QUEUE_MAX).map(pair))
   }
@@ -113,7 +117,7 @@ export function Duplicates(p: Props) {
     return (
       <span style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px' }}>
         {x ? <span className="sm-name">{name || <Missing />}</span> : <span className="sm-skel" style={{ width: 160 }} />}
-        <span className="sm-mono" style={{ direction: 'ltr', unicodeBidi: 'isolate', textAlign: 'end' }}>{formatId(id)}</span>
+        <IdText id={id} style={{ direction: 'ltr', unicodeBidi: 'isolate', textAlign: 'end' }} />
       </span>
     )
   }
@@ -165,7 +169,7 @@ export function Duplicates(p: Props) {
               />
             ) : (
               <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-                <table className="sm-table sm-table--compact" aria-busy={!all}>
+                <table className={tableClass} aria-busy={!all}>
                   <thead>
                     <tr>
                       <th scope="col">السجل الأول</th>
@@ -198,7 +202,7 @@ export function Duplicates(p: Props) {
                 </table>
               </div>
             )}
-            {shown.length > PAGE_SIZE && <Pager total={shown.length} page={p.page} onPage={n => p.onChange({ page: n })} />}
+            {shown.length > pageSize && <Pager total={shown.length} page={page} onPage={n => p.onChange({ page: n })} />}
           </div>
           <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
             التطبيق لا يعدّل السجلات ولا يدمجها. المراجعة تُعلَّم هنا وتُحفظ على هذا الجهاز، والتصحيح يتم لدى جهة السجل المدني.

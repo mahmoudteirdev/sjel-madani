@@ -3,7 +3,7 @@
 import { CircleAlert, SearchX, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
 import type { EmployeeRow, EmployeesResponse, IndexStats, Status } from '../db/protocol.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { count, employeesCount } from '../ui/format.ts'
@@ -43,6 +43,8 @@ export function Employees(p: Props) {
   const { query, smart, unlinked, page } = p
   const ready = p.status?.ready === true
   const key = `${query}|${smart}|${unlinked}|${page}`
+  const { pageSize } = usePrefs()
+  const tableClass = useTableClass()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const tableRef = useRef<HTMLDivElement>(null)
   const phone = useMedia('(max-width: 640px)')
@@ -50,17 +52,21 @@ export function Employees(p: Props) {
   useEffect(() => {
     if (!ready) return
     let live = true
-    db.findEmployees(query, { smart, unlinked, offset: page * PAGE_SIZE }).then(
+    db.findEmployees(query, { smart, unlinked, offset: page * pageSize, limit: pageSize }).then(
       r => { if (live) setLoaded({ key, r }) },
       (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
     )
     return () => { live = false }
-  }, [key, query, smart, unlinked, page, ready])
+  }, [key, query, smart, unlinked, page, pageSize, ready])
 
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
   const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.rows.length ?? 0, res && p.openRid !== undefined ? res.rows.findIndex(r => r.rid === p.openRid) : -1)
+
+  // A page that came back through the browser history can be past the end once the rows per page changed.
+  const pastEnd = res !== null && res.total > 0 && res.rows.length === 0
+  useEffect(() => { if (pastEnd) p.onChange({ page: 0 }) }, [pastEnd, p])
 
   const goPage = (n: number) => {
     p.onChange({ page: n })
@@ -118,7 +124,7 @@ export function Employees(p: Props) {
           ) : res && res.total === 0 ? (
             <Empty
               icon={<SearchX size={22} {...ic} />}
-              title={query ? <>لا يوجد موظفون لـ «{query}»</> : 'لا يوجد موظفون'}
+              title={query ? <>لا يوجد موظفون لـ «{isIdQuery(query) ? shownId(query.replace(/\s/g, '')) : query}»</> : 'لا يوجد موظفون'}
               text="جرّب الاسم الأول والعائلة فقط، أو الرقم الوظيفي كاملًا."
             />
           ) : (
@@ -149,7 +155,7 @@ export function Employees(p: Props) {
                 </ul>
               ) : (
                 <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-                  <table className="sm-table sm-table--compact" aria-busy={!res}>
+                  <table className={tableClass} aria-busy={!res}>
                     <thead>
                       <tr>
                         <th scope="col">الرقم الوظيفي</th>
@@ -182,7 +188,7 @@ export function Employees(p: Props) {
             <div className="results-scrim" aria-hidden="true" onClick={close} />
             <EmployeeDrawer
               row={res.rows[open]}
-              position={page * PAGE_SIZE + open + 1}
+              position={page * pageSize + open + 1}
               total={res.total}
               onPrev={open > 0 ? () => select(open - 1) : null}
               onNext={open < res.rows.length - 1 ? () => select(open + 1) : null}

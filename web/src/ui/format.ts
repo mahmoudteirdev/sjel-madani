@@ -82,8 +82,10 @@ const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
 
 /** «قبل 4 دقائق»، «أمس»… بأرقام لاتينية. */
 /** The index counts as old (issue #3, step 10) once it was built more than this many days ago. */
-export const STALE_DAYS = 30
-export const isStale = (builtAt: string, now = Date.now()): boolean => now - Date.parse(builtAt) > STALE_DAYS * 86_400_000
+export const isStale = (builtAt: string, days: number, now = Date.now()): boolean => now - Date.parse(builtAt) > days * 86_400_000
+
+/** After «بعد»: «دقيقتين»، «5 دقائق»، «15 دقيقة». */
+export const minutes = (n: number) => (n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : `${n} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`)
 
 export function ago(at: number, now = Date.now()): string {
   const s = Math.round((at - now) / 1000)

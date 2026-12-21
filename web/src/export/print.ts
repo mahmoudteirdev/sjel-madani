@@ -7,9 +7,10 @@ import type { PublicUser } from '../auth/accounts.ts'
 import { auditFile, signedIn } from '../auth/audit.ts'
 import { db } from '../db/client.ts'
 import { nextRef } from './export.ts'
+import { getDevice } from '../ui/settings.ts'
 import { toast } from '../ui/toast.ts'
 
-export interface PrintMeta { ref: string; user: PublicUser; at: string; indexDate: string }
+export interface PrintMeta { ref: string; user: PublicUser; at: string; indexDate: string; device: string }
 
 const two = (n: number) => String(n).padStart(2, '0')
 let cleanup: (() => void) | null = null
@@ -38,7 +39,7 @@ export async function printSheet({ about, count, id = null, sheet }: { about: st
     document.body.append(host)
     const root = createRoot(host)
     flushSync(() => root.render(sheet({
-      ref, user, indexDate: status.ready ? status.builtAt.slice(0, 10) : '—',
+      ref, user, device: getDevice().name, indexDate: status.ready ? status.builtAt.slice(0, 10) : '—',
       at: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`,
     })))
     // The title is the browser's page header and the PDF's file name: the reference, never a name or an ID.

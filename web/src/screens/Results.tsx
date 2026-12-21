@@ -1,18 +1,20 @@
-// شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات من 50.
+// شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات (عددها من الإعدادات).
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
 import { BadgeCheck, CircleAlert, GitCompare, ListChecks, MapPinned, Search, SearchX, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
-import { GOV_COUNTS_MAX, PAGE_SIZE } from '../db/query.ts'
+import { GOV_COUNTS_MAX } from '../db/query.ts'
 import type { FindResponse, GovCount, PersonRow, Place, Status } from '../db/protocol.ts'
-import { formatId, isIdQuery, queryParts } from '../search/search.ts'
+import { isIdQuery, queryParts } from '../search/search.ts'
 import { count, isStale, resultNoun, results } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
+import { IdText } from '../ui/IdText.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { OpenName } from '../ui/OpenName.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { useRowSelection } from '../ui/useRowSelection.ts'
 import { SearchBar } from '../ui/SearchBar.tsx'
+import { setPrefs, shownId, useDevice, usePrefs, useTableClass } from '../ui/settings.ts'
 import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
 import { useCan } from '../auth/session.ts'
@@ -28,7 +30,6 @@ const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
  */
 export interface GovFilter { gov: number | null; place?: Place & { label: string } }
 const exportFields = personFields<PersonRow>(p => p)
-export type Density = 'compact' | 'comfortable'
 
 // 640px and below: the table becomes a list of cards (spec, section 4).
 const PHONE = '(max-width: 640px)'
@@ -39,8 +40,6 @@ interface Props {
   smart: boolean
   filter: GovFilter | null
   page: number
-  density: Density
-  onDensity: (d: Density) => void
   /** استعلام جديد (يُضاف إلى سجل المتصفح)، مع فلتر المنطقة إن وُجد. */
   onSearch: (query: string, smart: boolean, filter?: GovFilter | null) => void
   /** تغيير الوضع أو التصفية أو الصفحة للاستعلام نفسه. */
@@ -71,6 +70,9 @@ const govLabel = (c: GovCount | undefined, gov: number | null) =>
 export function Results(p: Props) {
   const { query, smart, filter, page } = p
   const can = useCan()
+  const { pageSize, density, suggest } = usePrefs()
+  const tableClass = useTableClass()
+  const { staleDays } = useDevice()
   const ready = p.status?.ready === true
   const place = useMemo(() => filter?.place ? { area: filter.place.area, hood: filter.place.hood } : undefined, [filter])
   const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${place ? `${place.area}/${place.hood}` : ''}|${page}`
@@ -87,12 +89,12 @@ export function Results(p: Props) {
     if (!query || !ready) return
     let live = true
     const firstView = !filter && page === 0
-    db.find(query, { smart, offset: page * PAGE_SIZE, gov: filter?.gov, place }).then(
+    db.find(query, { smart, offset: page * pageSize, limit: pageSize, gov: filter?.gov, place }).then(
       r => { if (live) { setLoaded({ key, r }); onResult(r, query, smart, firstView) } },
       (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
     )
     return () => { live = false }
-  }, [key, query, smart, filter, place, page, ready, onResult])
+  }, [key, query, smart, filter, place, page, pageSize, ready, onResult])
 
   // توزيع المحافظات مرة لكل استعلام (الشاشة يُعاد إنشاؤها عند تغيّر الاستعلام أو الوضع).
   const inPlace = keep !== null
@@ -124,6 +126,10 @@ export function Results(p: Props) {
   const { onOpened } = p
   useEffect(() => { if (open !== null) onOpened() }, [open, onOpened])
 
+  // A page that came back through the browser history can be past the end once the rows per page changed.
+  const pastEnd = res !== null && res.total > 0 && res.people.length === 0
+  useEffect(() => { if (pastEnd) p.onChange({ page: 0 }) }, [pastEnd, p])
+
   const goPage = (n: number) => {
     p.onChange({ page: n })
     const top = tableRef.current?.getBoundingClientRect().top ?? 0
@@ -132,7 +138,7 @@ export function Results(p: Props) {
 
   return (
     <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      {p.status?.ready && isStale(p.status.builtAt) && (
+      {p.status?.ready && isStale(p.status.builtAt, staleDays) && (
         // Issue #3 (step 10): results from an old index say so, with the date and a way to update.
         <div role="status" className="results-stale">
           <TriangleAlert size={16} {...ic} />
@@ -165,7 +171,7 @@ export function Results(p: Props) {
       {query && (
         <div className="sm-search__parse">
           {isIdQuery(query)
-            ? <span className="sm-parse">رقم الهوية يبدأ بـ <b className="sm-mono">{formatId(query.replace(/\s/g, ''))}</b></span>
+            ? <span className="sm-parse">رقم الهوية يبدأ بـ <b className="sm-mono">{shownId(query.replace(/\s/g, ''))}</b></span>
             : queryParts(query).map((x, i) => <span key={i} className="sm-parse">{x.label} <b>{x.text}</b></span>)}
         </div>
       )}
@@ -219,7 +225,7 @@ export function Results(p: Props) {
             </div>
           </div>
         ) : res && res.total === 0 ? (
-          <NoResults query={query} smart={smart} suggestion={res.suggestion} scope={keep} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: keep, page: 0 })} />
+          <NoResults query={query} smart={smart} suggestion={suggest ? res.suggestion : null} scope={keep} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: keep, page: 0 })} />
         ) : (
           <>
             <div className="sm-toolbar" style={{ flexWrap: 'wrap' }}>
@@ -241,8 +247,8 @@ export function Results(p: Props) {
               )}
               {!phone && (
                 <div className="sm-seg" role="group" aria-label="الكثافة">
-                  <button type="button" aria-pressed={p.density === 'compact'} onClick={() => p.onDensity('compact')}>مضغوط</button>
-                  <button type="button" aria-pressed={p.density === 'comfortable'} onClick={() => p.onDensity('comfortable')}>مريح</button>
+                  <button type="button" aria-pressed={density === 'compact'} onClick={() => setPrefs({ density: 'compact' })}>مضغوط</button>
+                  <button type="button" aria-pressed={density === 'comfortable'} onClick={() => setPrefs({ density: 'comfortable' })}>مريح</button>
                 </div>
               )}
             </div>
@@ -273,7 +279,7 @@ export function Results(p: Props) {
               </ul>
             ) : (
             <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
-              <table className={`sm-table${p.density === 'compact' ? ' sm-table--compact' : ''}`} aria-busy={!res}>
+              <table className={tableClass} aria-busy={!res}>
                 <thead>
                   <tr>
                     <th scope="col"><span className="sm-sr">تحديد للمقارنة</span></th>
@@ -309,7 +315,7 @@ export function Results(p: Props) {
           <div className="results-scrim" aria-hidden="true" onClick={close} />
           <PersonDrawer
             person={res.people[open]}
-            position={page * PAGE_SIZE + open + 1}
+            position={page * pageSize + open + 1}
             total={res.total}
             onPrev={open > 0 ? () => select(open - 1) : null}
             onNext={open < res.people.length - 1 ? () => select(open + 1) : null}
@@ -336,21 +342,25 @@ function PickBox({ row, picked, pickDisabled, onPick }: Pick<ItemProps, 'row' | 
   const name = [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ')
   return (
     <label className="results-pickcell" onClick={e => e.stopPropagation()} title={pickDisabled ? 'يمكن مقارنة شخصين فقط' : undefined}>
-      <input type="checkbox" className="results-pick" checked={picked} disabled={pickDisabled} onChange={onPick} aria-label={`تحديد ${name || formatId(row.id)} للمقارنة`} />
+      <input type="checkbox" className="results-pick" checked={picked} disabled={pickDisabled} onChange={onPick} aria-label={`تحديد ${name || shownId(row.id)} للمقارنة`} />
     </label>
   )
 }
 
 const badge = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
-/** «موظف» shows employment, so only to roles that may see the employees directory. */
-const Employee = () => useCan()('employees') ? badge : null
+/** «موظف» shows employment, so only to roles that may see the employees directory (and can be switched off). */
+function Employee() {
+  const can = useCan()
+  const prefs = usePrefs()
+  return can('employees') && prefs.badge ? badge : null
+}
 
 function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
   return (
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
     <tr aria-selected={selected || undefined} onClick={onOpen}>
       <td><PickBox row={row} {...pick} /></td>
-      <td><span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span></td>
+      <td><span className="sm-idcell"><IdText id={row.id} /><CopyButton id={row.id} /></span></td>
       <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
       <td>{row.mother ?? <Missing />}</td>
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
@@ -369,7 +379,7 @@ function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemP
       <div className="sm-rcard__top">
         <div className="sm-li__main">
           <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
-          <span className="sm-idcell"><span className="sm-mono">{formatId(row.id)}</span><CopyButton id={row.id} /></span>
+          <span className="sm-idcell"><IdText id={row.id} /><CopyButton id={row.id} /></span>
         </div>
         {row.eid && <Employee />}
         <PickBox row={row} {...pick} />
@@ -391,6 +401,7 @@ function NoResults({ query, smart, suggestion, scope, onSearch, onSmart }: {
   onSearch: (q: string, smart: boolean) => void; onSmart: () => void
 }) {
   const id = isIdQuery(query)
+  const { privacy } = usePrefs()
   // Strict mode found nothing: show how many smart matching would find before the user switches.
   const offerSmart = !suggestion && !smart && !id
   const [smartTotal, setSmartTotal] = useState<number | null>(null)
@@ -404,7 +415,7 @@ function NoResults({ query, smart, suggestion, scope, onSearch, onSmart }: {
   return (
     <Empty
       icon={<SearchX size={22} {...ic} />}
-      title={<>لا توجد نتائج لـ «{query}»</>}
+      title={<>لا توجد نتائج لـ «{id && privacy ? shownId(query) : query}»</>}
       text={suggestion || (offerSmart && smartTotal !== 0) ? undefined : scope?.place
         ? `لا نتائج داخل ${scope.place.label}. أزل فلتر المنطقة للبحث في كل السجل.`
         : id

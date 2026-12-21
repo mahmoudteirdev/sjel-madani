@@ -55,10 +55,10 @@ describe('format', () => {
   it('isStale: an index older than 30 days is old', () => {
     const built = '2026-11-01T10:00:00.000Z'
     const at = (days: number) => Date.parse(built) + days * 86_400_000
-    expect(isStale(built, at(0))).toBe(false)
-    expect(isStale(built, at(30))).toBe(false)
-    expect(isStale(built, at(30) + 1)).toBe(true)
-    expect(isStale(built, at(400))).toBe(true)
+    expect(isStale(built, 30, at(0))).toBe(false)
+    expect(isStale(built, 30, at(30))).toBe(false)
+    expect(isStale(built, 30, at(30) + 1)).toBe(true)
+    expect(isStale(built, 30, at(400))).toBe(true)
   })
 })
 

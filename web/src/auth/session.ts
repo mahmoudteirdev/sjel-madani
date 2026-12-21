@@ -1,8 +1,9 @@
-// The signed-in user of this tab (sessionStorage: gone when the tab closes) and the 5-minute idle lock.
+// The signed-in user of this tab (sessionStorage: gone when the tab closes) and the idle lock (its minutes are set by the admin).
 import { createContext, useCallback, useContext } from 'react'
 import { can, findUser, type Permission, type PublicUser } from './accounts.ts'
+import { getDevice } from '../ui/settings.ts'
 
-export const IDLE_MS = 5 * 60_000
+export const idleMs = () => getDevice().idleMinutes * 60_000
 const KEY = 'sjel.session'
 
 /** sid: marks this sign-in's browser history entries, so Back never shows what the previous user had open. */
@@ -15,7 +16,7 @@ export function loadSession(now = Date.now()): Session | null {
     const s = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Stored | null
     const user = s && findUser(s.id)
     if (!s || !user || user.locked) { endSession(); return null }
-    return { user, locked: now - s.last > IDLE_MS, sid: s.sid }
+    return { user, locked: now - s.last > idleMs(), sid: s.sid }
   } catch {
     return null
   }

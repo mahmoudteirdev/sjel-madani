@@ -1,6 +1,9 @@
 import { Languages, Search } from 'lucide-react'
 import { useId, useState } from 'react'
-import { validate } from '../search/search.ts'
+import { flushSync } from 'react-dom'
+import { maskId } from '../auth/log.ts'
+import { isIdQuery, validate } from '../search/search.ts'
+import { usePrefs } from './settings.ts'
 
 interface Props {
   initialQuery?: string
@@ -23,6 +26,10 @@ export function SearchBar({
   const [query, setQuery] = useState(initialQuery)
   const [error, setError] = useState<string | null>(null)
   const errId = useId()
+  // Privacy mode: an ID shows in full only while it is being typed (a card opened elsewhere puts its ID here too).
+  const { privacy } = usePrefs()
+  const [focused, setFocused] = useState(false)
+  const hidden = privacy && !focused && isIdQuery(query)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -38,7 +45,14 @@ export function SearchBar({
         <input
           aria-label={label}
           placeholder={placeholder}
-          value={query}
+          value={hidden ? maskId(query) : query}
+          onFocus={e => {
+            if (!hidden) { setFocused(true); return }
+            // Changing the value drops the selection: select it again, so that typing replaces the old number.
+            flushSync(() => setFocused(true))
+            e.target.select()
+          }}
+          onBlur={() => setFocused(false)}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errId : undefined}

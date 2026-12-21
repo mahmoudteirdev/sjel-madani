@@ -1,11 +1,12 @@
 // Command palette (Phase 2, task 7): Ctrl K (⌘K) from any screen. Finds citizens and employees as
 // you type, jumps between screens, runs commands. Empty: recent searches (already stored on the
 // device; the palette stores nothing new), navigation and commands. «G C» / «G E» jump directly.
-import { Briefcase, ChartColumn, Clock, CopyCheck, FolderOutput, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, User, UserCog, Users, WandSparkles } from 'lucide-react'
+import { Briefcase, ChartColumn, Clock, CopyCheck, EyeOff, FolderOutput, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, Settings as SettingsIcon, User, UserCog, Users, WandSparkles } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import type { EmployeesResponse, FindResponse } from '../db/protocol.ts'
-import { formatId, highlightParts, normalize, validate } from '../search/search.ts'
+import { highlightParts, normalize, validate } from '../search/search.ts'
+import { setPrefs, shownId, usePrefs } from '../ui/settings.ts'
 import { age, ago, count, employeesCount, results } from '../ui/format.ts'
 import type { NameParts } from '../ui/OpenName.tsx'
 import type { Recent } from '../ui/recent.ts'
@@ -96,6 +97,7 @@ function Body(p: Props) {
   const query = q.trim()
   const role = useUser().role
   const emps = canSee(role, 'employees')
+  const prefs = usePrefs()
 
   useEffect(() => {
     if (!query || !p.ready) return
@@ -124,9 +126,11 @@ function Body(p: Props) {
     { key: 'dups', icon: <CopyCheck size={15} {...ic} />, main: 'كشف التكرار', run: () => close(() => p.onNavigate('dups')) },
     { key: 'metrics', icon: <ChartColumn size={15} {...ic} />, main: 'مؤشرات النجاح', run: () => close(() => p.onNavigate('metrics')) },
     { key: 'admin', icon: <UserCog size={15} {...ic} />, main: 'الإدارة: المستخدمون وسجل الاطلاع', run: () => close(() => p.onNavigate('admin')) },
+    { key: 'settings', icon: <SettingsIcon size={15} {...ic} />, main: 'الإعدادات', run: () => close(() => p.onNavigate('settings')) },
   ].filter(n => canSee(role, (n.key === 'people' ? 'results' : n.key) as Screen))
   const commands: Item[] = [
     { key: 'theme', icon: <Moon size={15} {...ic} />, main: 'تبديل المظهر (فاتح / داكن)', run: () => close(p.onToggleTheme) },
+    { key: 'privacy', icon: <EyeOff size={15} {...ic} />, main: prefs.privacy ? 'إيقاف وضع الخصوصية' : 'تشغيل وضع الخصوصية', run: () => close(() => setPrefs({ privacy: !prefs.privacy })) },
   ]
   const showAll = (): Item | null => peopleTotal > 0 && shown ? {
     key: 'all-people', icon: <List size={15} {...ic} />, end: kbd('Ctrl', '⇧', '↵'),
@@ -142,7 +146,7 @@ function Body(p: Props) {
         items: p.recent.slice(0, ALL_SHOWN).map(r => ({
           key: `recent-${r.at}`,
           icon: <Clock size={15} {...ic} />,
-          main: r.kind === 'id' ? <span className="sm-mono">{formatId(r.q)}</span> : r.q,
+          main: r.kind === 'id' ? <span className="sm-mono">{shownId(r.q)}</span> : r.q,
           sub: <>{results(r.total)} · {ago(r.at)}</>,
           run: () => close(() => p.onSearch(r.q, r.smart)),
         })),
@@ -161,8 +165,8 @@ function Body(p: Props) {
             key: `p-${r.rid}`,
             icon: <User size={15} {...ic} />,
             main: <Name name={r} query={shown.q} smart={p.smart} />,
-            sub: <><span className="sm-mono">{formatId(r.id)}</span>{place && <> · {place}</>}{years && <> · {years}</>}</>,
-            end: r.eid ? <span className="sm-badge sm-badge--accent">موظف</span> : undefined,
+            sub: <><span className="sm-mono">{shownId(r.id)}</span>{place && <> · {place}</>}{years && <> · {years}</>}</>,
+            end: r.eid && emps && prefs.badge ? <span className="sm-badge sm-badge--accent">موظف</span> : undefined,
             run: () => close(() => p.onOpenPerson(r.id, r.rid)),
           }
         }),

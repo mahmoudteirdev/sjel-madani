@@ -1,14 +1,15 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { PAGE_SIZE } from '../db/query.ts'
 import { count } from './format.ts'
+import { usePrefs } from './settings.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
 export function Pager({ total, page, onPage }: { total: number; page: number; onPage: (n: number) => void }) {
-  const pages = Math.ceil(total / PAGE_SIZE)
-  const from = page * PAGE_SIZE + 1
-  const to = Math.min(total, (page + 1) * PAGE_SIZE)
+  const { pageSize } = usePrefs()
+  const pages = Math.ceil(total / pageSize)
+  const from = page * pageSize + 1
+  const to = Math.min(total, (page + 1) * pageSize)
   const start = Math.max(0, Math.min(page - 2, pages - 5))
   const shown = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i)
   return (

@@ -16,7 +16,7 @@ function Sheet({ meta, title, children }: { meta: PrintMeta; title: string; chil
       {children}
       <footer className="print-foot">
         <div>
-          <span>طُبع بواسطة: {meta.user.name} (<bdi>{meta.user.username}</bdi>)</span>
+          <span>طُبع بواسطة: {meta.user.name} (<bdi>{meta.user.username}</bdi>){meta.device && <> · <bdi>{meta.device}</bdi></>}</span>
           <span>التاريخ: <span className="sm-mono">{meta.at}</span></span>
           <span>الفهرس: <span className="sm-mono">{meta.indexDate}</span></span>
         </div>

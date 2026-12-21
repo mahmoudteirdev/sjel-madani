@@ -3,7 +3,7 @@ import { BadgeCheck, Briefcase, CircleCheck, CircleX, Copy, ExternalLink, Info, 
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import type { EmployeeDetail, EmployeeRow, LinkStatus } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
+import { IdText } from '../ui/IdText.tsx'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { age } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
@@ -63,7 +63,7 @@ function Card({ row, onOpenPerson }: { row: EmployeeRow; onOpenPerson: (id: stri
             <span className="sm-xref__icon"><UserRound size={16} {...ic} /></span>
             <div style={{ flex: 1, lineHeight: '18px' }}>
               <b>السجل المدني</b><br />
-              هوية <span className="sm-mono">{formatId(person.id)}</span>{place && <> · {place}</>}
+              هوية <IdText id={person.id} />{place && <> · {place}</>}
             </div>
             <button type="button" className="sm-btn sm-btn--sm" onClick={() => onOpenPerson(person.id)}>فتح<ExternalLink size={14} {...ic} /></button>
           </div>
@@ -109,7 +109,7 @@ function Card({ row, onOpenPerson }: { row: EmployeeRow; onOpenPerson: (id: stri
 type Check = { ok: boolean | null; text: React.ReactNode }
 
 function Checks({ detail: { employee: e, person } }: { detail: EmployeeDetail }) {
-  const id = e.id ? <span className="sm-mono">{formatId(e.id)}</span> : null
+  const id = e.id ? <IdText id={e.id} /> : null
   const checks: Check[] = []
   if (e.link === 'no-id') checks.push({ ok: false, text: 'رقم الهوية غير مسجّل في قائمة الموظفين' })
   else if (e.link === 'not-found') checks.push({ ok: false, text: <>رقم الهوية {id} غير موجود في السجل المدني</> })

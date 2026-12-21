@@ -4,6 +4,7 @@ import { CircleAlert, Download, Info, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useCan, useUser } from '../auth/session.ts'
 import { records } from '../ui/format.ts'
+import { useDevice } from '../ui/settings.ts'
 import { toast } from '../ui/toast.ts'
 import { buildTable, exportFile, limitProblem, type Field, type Format } from './export.ts'
 
@@ -43,7 +44,8 @@ function ExportDialog<T>({ title, label, about, count, fields, load, alwaysMaske
   const base = useId()
   const [format, setFormat] = useState<Format>('xlsx')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(fields.filter(f => !f.off).map(f => f.key)))
-  const [masked, setMasked] = useState(true)
+  const { maskExports } = useDevice()
+  const [masked, setMasked] = useState(maskExports || alwaysMasked)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const problem = limitProblem(user.role, count)

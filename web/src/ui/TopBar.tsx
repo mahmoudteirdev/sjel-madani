@@ -2,11 +2,11 @@ import { Briefcase, ChevronRight, Command, Ellipsis, LayoutDashboard, LockKeyhol
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Status } from '../db/protocol.ts'
 import { compact } from './format.ts'
-import type { Theme } from './theme.ts'
+import type { Theme } from './settings.ts'
 import { canSee, ROLE_TEXT } from '../auth/accounts.ts'
 import { useUser } from '../auth/session.ts'
 
-export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics' | 'admin' | 'exports'
+export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics' | 'admin' | 'exports' | 'settings'
 const ADMIN_SCREENS: Screen[] = ['admin', 'dups', 'metrics']
 
 interface Props {
@@ -20,9 +20,6 @@ interface Props {
   onLock: () => void
   onSignOut: () => void
 }
-
-// الشاشات غير المبنية بعد (المرحلة 2) تظهر معطّلة حسب المواصفات: ink-disabled و aria-disabled.
-const later = (l: string) => <a aria-disabled="true" title="قريبًا">{l}</a>
 
 const problemText = (s: Status) => (s.ready ? '' : s.problem === 'locked' ? 'مفتوح في تبويب آخر' : s.problem === 'unsupported' ? 'التخزين غير مدعوم'
   : s.problem === 'outdated' ? 'الفهرس قديم الصيغة' : 'لا يوجد فهرس')
@@ -56,7 +53,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         {link('employees', 'الموظفون')}
         {link('exports', 'التصدير')}
         {link('admin', 'الإدارة')}
-        {later('الإعدادات')}
+        {link('settings', 'الإعدادات')}
       </nav>
       <span style={{ flex: 1 }} />
       {status === null ? (
@@ -89,7 +86,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : screen === 'admin' ? 'الإدارة' : screen === 'exports' ? 'سجل التصدير' : 'المواطنون'}</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : screen === 'admin' ? 'الإدارة' : screen === 'exports' ? 'سجل التصدير' : screen === 'settings' ? 'الإعدادات' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />
@@ -107,7 +104,8 @@ problemText(status)}</span>
       {link('home', 'الرئيسية', <LayoutDashboard size={20} strokeWidth={1.75} aria-hidden />)}
       {link('results', 'المواطنون', <Users size={20} strokeWidth={1.75} aria-hidden />)}
       {link('employees', 'الموظفون', <Briefcase size={20} strokeWidth={1.75} aria-hidden />)}
-      <a aria-disabled="true" title="قريبًا"><Ellipsis size={20} strokeWidth={1.75} aria-hidden />المزيد</a>
+      {/* «المزيد» is the settings page; on phones it also leads to the export log. */}
+      {link('settings', 'المزيد', <Ellipsis size={20} strokeWidth={1.75} aria-hidden />)}
     </nav>
     </>
   )

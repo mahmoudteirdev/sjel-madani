@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { can } from '../auth/accounts.ts'
 import { KEEP_DAYS, readFiles, type FileFormat } from '../auth/log.ts'
 import { useUser } from '../auth/session.ts'
-import { PAGE_SIZE } from '../db/query.ts'
+import { usePrefs } from '../ui/settings.ts'
 import { exportLimit } from '../export/export.ts'
 import { count, dayTime, files, records } from '../ui/format.ts'
 import { Empty, Pager } from '../ui/Pager.tsx'
@@ -21,6 +21,7 @@ export function Exports() {
   const user = useUser()
   const all = can(user.role, 'admin')
   const own = all ? undefined : user.id
+  const { pageSize } = usePrefs()
   const [week, setWeek] = useState(true)
   const [page, setPage] = useState(0)
   const [rows, setRows] = useState<Rows | { error: string } | null>(null)
@@ -51,11 +52,11 @@ export function Exports() {
         ) : list?.length === 0 ? (
           <Empty icon={<FolderOutput size={28} {...ic} />} title="لا ملفات" text={week ? 'لم يُصدَّر أو يُطبع شيء خلال آخر 7 أيام.' : 'لم يُصدَّر أو يُطبع شيء بعد.'} />
         ) : (
-          <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
+          <div className="sm-tablescroll" style={{ overflowX: 'auto' }} role="region" aria-label="جدول الملفات" tabIndex={0}>
             <table className="sm-table exports-table">
               <thead><tr>{['الملف', 'السجلات', 'الصيغة', 'الوقت', 'المستخدم', 'الهوية'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
               <tbody>
-                {(list ?? []).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(e => {
+                {(list ?? []).slice(page * pageSize, (page + 1) * pageSize).map(e => {
                   const Icon = ICON[e.file.format]
                   return (
                     <tr key={e.seq}>
@@ -76,7 +77,7 @@ export function Exports() {
             </table>
           </div>
         )}
-        {list && list.length > PAGE_SIZE && <Pager total={list.length} page={page} onPage={setPage} />}
+        {list && list.length > pageSize && <Pager total={list.length} page={page} onPage={setPage} />}
       </div>
       <p className="caption" style={{ margin: 0, display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', color: 'var(--ink-subtle)' }}>
         <Info size={16} {...ic} style={{ flex: 'none', marginTop: 2 }} />

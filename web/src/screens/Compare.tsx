@@ -4,7 +4,7 @@ import { ArrowLeftRight, Check, Info, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { db } from '../db/client.ts'
 import type { PersonRow, Status } from '../db/protocol.ts'
-import { formatId } from '../search/search.ts'
+import { IdText } from '../ui/IdText.tsx'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty } from '../ui/Pager.tsx'
@@ -87,7 +87,7 @@ export function Compare(p: Props) {
     <th scope="col" className="cmp-head">
       <span className="caption" style={{ color: 'var(--ink-subtle)' }}>{label}</span>
       <span style={{ fontSize: 15 }}>{[x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') || <Missing />}</span>
-      <span className="sm-idcell"><span className="sm-mono">{formatId(x.id)}</span><CopyButton id={x.id} /></span>
+      <span className="sm-idcell"><IdText id={x.id} /><CopyButton id={x.id} /></span>
     </th>
   )
 
