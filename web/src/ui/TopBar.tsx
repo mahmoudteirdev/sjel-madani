@@ -6,7 +6,7 @@ import type { Theme } from './theme.ts'
 import { canSee, ROLE_TEXT } from '../auth/accounts.ts'
 import { useUser } from '../auth/session.ts'
 
-export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics' | 'admin'
+export type Screen = 'home' | 'results' | 'employees' | 'bulk' | 'household' | 'family' | 'dups' | 'geo' | 'metrics' | 'admin' | 'exports'
 const ADMIN_SCREENS: Screen[] = ['admin', 'dups', 'metrics']
 
 interface Props {
@@ -54,7 +54,7 @@ export function TopBar({ screen, onNavigate, status, lastMs, theme, onToggleThem
         {link('home', 'الرئيسية')}
         {link('results', 'المواطنون')}
         {link('employees', 'الموظفون')}
-        {later('التصدير')}
+        {link('exports', 'التصدير')}
         {link('admin', 'الإدارة')}
         {later('الإعدادات')}
       </nav>
@@ -89,7 +89,7 @@ problemText(status)}</span>
           <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon" aria-label="رجوع" onClick={() => onNavigate('home')}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : screen === 'admin' ? 'الإدارة' : 'المواطنون'}</b>
+          <b className="phone-bar__title">{screen === 'employees' ? 'الموظفون' : screen === 'bulk' ? 'البحث الجماعي' : screen === 'household' ? 'سكان المنزل' : screen === 'family' ? 'روابط العائلة' : screen === 'dups' ? 'كشف التكرار' : screen === 'geo' ? 'المستكشف الجغرافي' : screen === 'metrics' ? 'مؤشرات النجاح' : screen === 'admin' ? 'الإدارة' : screen === 'exports' ? 'سجل التصدير' : 'المواطنون'}</b>
         </>
       )}
       <span style={{ flex: 1 }} />

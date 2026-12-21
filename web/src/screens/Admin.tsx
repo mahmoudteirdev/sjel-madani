@@ -9,6 +9,8 @@ import { count } from '../ui/format.ts'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { toast } from '../ui/toast.ts'
 import { PAGE_SIZE } from '../db/query.ts'
+import { ExportButton } from '../export/ExportButton.tsx'
+import { exportLimit, type Field as ExportField } from '../export/export.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -213,6 +215,9 @@ const GRID: [string, ReactNode, ReactNode, ReactNode][] = [
   ['سكان المنزل وروابط العائلة', true, false, true],
   ['دليل الموظفين وبيانات العمل', false, true, true],
   ['البحث الجماعي', false, true, true],
+  ['طباعة بطاقة الشخص', true, true, true],
+  ['طباعة كشف المنزل', false, false, true],
+  ['تصدير القوائم وسجل التصدير', false, `حتى ${count(exportLimit('hr'))} سجل`, `حتى ${count(exportLimit('admin'))} سجل`],
   ['كشف التكرار ومؤشرات النجاح', false, false, true],
   ['المستخدمون وسجل الاطلاع', false, false, true],
   ['استيراد الفهرس وتحديثه', false, false, true],
@@ -230,7 +235,7 @@ function Roles() {
         </table>
       </div>
       <p className="caption" style={{ margin: 0, padding: 'var(--space-3) var(--space-4)', color: 'var(--ink-subtle)' }}>
-        الأدوار ثابتة. الطباعة والتصدير تأتي في الخطوة 6h، واستخدام تطبيق الهاتف في الخطوة 7.
+        الأدوار ثابتة. استخدام تطبيق الهاتف في الخطوة 7.
       </p>
     </section>
   )
@@ -242,6 +247,12 @@ const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0);
 const dateValue = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const parseDate = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
 const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour12: false })
+const logFields: ExportField<Entry>[] = [
+  { key: 'when', label: 'الوقت والمستخدم', required: true, columns: [{ label: 'الوقت', value: e => `${dateValue(e.t)} ${clock(e.t)}` }, { label: 'المستخدم', value: e => e.userName }] },
+  { key: 'action', label: 'العملية', required: true, columns: [{ label: 'العملية', value: e => ACTION_TEXT[e.action] }] },
+  { key: 'text', label: 'السجل أو الاستعلام', columns: [{ label: 'السجل أو الاستعلام', value: e => e.text }] },
+  { key: 'id', label: 'الهوية (مخفية)', columns: [{ label: 'الهوية', value: e => e.idMask }] },
+]
 const BADGE: Record<Action, string> = { search: '', view: 'sm-badge--info', copy: 'sm-badge--accent', print: '', export: 'sm-badge--warning', alert: 'sm-badge--danger' }
 
 function Log() {
@@ -302,6 +313,18 @@ function Log() {
           <span className="body-sm" role="status" style={{ color: 'var(--ink-muted)', alignSelf: 'flex-end' }}>
             {rows && <><span className="sm-num">{count(rows.length)}</span> عملية {day === today ? 'اليوم' : 'في هذا اليوم'}</>}
           </span>
+          {rows && (
+            <ExportButton
+              title="تصدير سجل الاطلاع"
+              text="تصدير السجل"
+              label="سجل الاطلاع"
+              about={`سجل الاطلاع: يوم ${dateValue(day)}${user ? ` · ${users.find(u => u.id === user)?.name}` : ''}${action ? ` · ${ACTION_TEXT[action]}` : ''}${digits ? ' · هوية محددة' : ''}`}
+              count={rows.length}
+              fields={logFields}
+              load={async () => rows}
+              alwaysMasked
+            />
+          )}
         </div>
         {rows && rows.length === 0 ? (
           <Empty icon={<ShieldAlert size={28} {...ic} />} title="لا عمليات" text="لا توجد عمليات تطابق هذا التصفية في هذا اليوم." />

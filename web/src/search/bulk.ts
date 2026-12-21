@@ -42,7 +42,22 @@ const SEP = /[,،;؛\t]+/
  */
 export function parseIds(text: string, csv = false): Entry[] {
   const lines = text.split(/\r\n|\r|\n/)
-  const cells = lines.map(l => l.split(SEP).map(c => c.trim()))
+  return parseCells(lines.map(l => l.split(SEP).map(c => c.trim())), csv)
+}
+
+/**
+ * An Excel sheet's cells as text. Excel drops the leading zero of an ID typed as a number (some real IDs start
+ * with 0), so a number cell of 8 digits gets it back.
+ */
+export function parseSheet(rows: readonly (readonly unknown[])[]): Entry[] {
+  const text = (v: unknown) => {
+    if (typeof v === 'number') { const s = String(v); return /^\d{8}$/.test(s) ? `0${s}` : s }
+    return typeof v === 'string' ? v.trim() : ''
+  }
+  return parseCells(rows.map(r => r.map(text)), true)
+}
+
+function parseCells(cells: string[][], csv: boolean): Entry[] {
   const out: Omit<Entry, 'dupOf'>[] = []
   const entry = (line: number, raw: string) => {
     const d = clean(raw)
@@ -50,7 +65,7 @@ export function parseIds(text: string, csv = false): Entry[] {
     out.push({ line, raw, id: problem ? null : d, problem })
   }
   if (csv) {
-    const width = Math.max(0, ...cells.map(r => r.length))
+    const width = cells.reduce((n, r) => Math.max(n, r.length), 0)
     let col = 0
     let best = -1
     for (let c = 0; c < width; c++) {

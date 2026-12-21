@@ -12,6 +12,9 @@ import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { decisionText, dupReason, levelText, loadReviews, pairHash, type Reviews } from '../ui/reviews.ts'
 
+import { ExportButton } from '../export/ExportButton.tsx'
+import { fullName, type Field } from '../export/export.ts'
+
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
 export type DupFilter = 'high' | 'medium' | 'reviewed'
@@ -32,6 +35,22 @@ interface Props {
 const QUEUE_MAX = 100
 
 type Listed = { row: DupRow; hash: string }
+
+/** One line of «تقرير لجهة السجل»: a pair, both people, and the decision if it was reviewed. */
+type ReportRow = { row: DupRow; a?: PersonRow; b?: PersonRow; decision: string | null }
+const side = (n: 'a' | 'b', name: string): Field<ReportRow>[] => [
+  { key: `id-${n}`, label: `هوية ${name}`, required: true, columns: [{ label: `هوية ${name}`, value: r => (n === 'a' ? r.row.id_a : r.row.id_b), id: true }] },
+  { key: `name-${n}`, label: `اسم ${name}`, required: true, columns: [{ label: `اسم ${name}`, value: r => { const p = r[n]; return p ? fullName(p) : null } }] },
+]
+const reportFields: Field<ReportRow>[] = [
+  ...side('a', 'السجل الأول'),
+  ...side('b', 'السجل الثاني'),
+  { key: 'why', label: 'الاحتمال والسبب', columns: [{ label: 'الاحتمال', value: r => levelText(r.row.level) }, { label: 'سبب الاشتباه', value: r => dupReason(r.row, r.a, r.b) }] },
+  { key: 'dob', label: 'تاريخ الميلاد', columns: [{ label: 'ميلاد السجل الأول', value: r => r.a?.dob ?? null }, { label: 'ميلاد السجل الثاني', value: r => r.b?.dob ?? null }] },
+  { key: 'mother', label: 'اسم الأم', columns: [{ label: 'أم السجل الأول', value: r => r.a?.mother ?? null }, { label: 'أم السجل الثاني', value: r => r.b?.mother ?? null }] },
+  { key: 'decision', label: 'قرار المراجعة', columns: [{ label: 'القرار', value: r => r.decision }] },
+]
+const FILTER_TEXT: Record<DupFilter, string> = { high: 'احتمال عالٍ', medium: 'احتمال متوسط', reviewed: 'رُوجعت' }
 // Hashes of a pair's IDs do not change: kept for the whole tab session.
 const hashes = new Map<string, string>()
 const hashOf = async (r: DupRow) => {
@@ -122,6 +141,21 @@ export function Duplicates(p: Props) {
                 {chip('medium', 'متوسط', open(2).length)}
                 {chip('reviewed', 'رُوجعت', reviewed.length)}
               </div>
+              <span style={{ flex: 1 }} />
+              {all && (
+                <ExportButton
+                  title="تقرير لجهة السجل"
+                  text="تقرير لجهة السجل"
+                  label="تقرير التكرار"
+                  about={`كشف التكرار: ${FILTER_TEXT[p.filter]}`}
+                  count={shown.length}
+                  fields={reportFields}
+                  load={async () => {
+                    const by = new Map((await db.people([...new Set(shown.flatMap(x => [x.row.a, x.row.b]))])).map(x => [x.rid, x]))
+                    return shown.map(({ row, hash }) => ({ row, a: by.get(row.a), b: by.get(row.b), decision: reviews[hash] ? decisionText(reviews[hash].d) : null }))
+                  }}
+                />
+              )}
             </div>
             {all && shown.length === 0 ? (
               <Empty

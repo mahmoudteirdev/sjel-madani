@@ -1,6 +1,6 @@
 // درج بطاقة الشخص (الويب): الشريط، الرأس، الربط الوظيفي، ثلاثة تبويبات، والتذييل.
-// النسخ والطباعة ليسا هنا بعد: النسخ في الخطوة 4d، والطباعة في المرحلة 2 (لها قواعدها).
-import { Briefcase, Calendar, ChevronLeft, ChevronRight, Copy, Home, IdCard, MapPin, Network } from 'lucide-react'
+// الطباعة: بطاقة A4 عبر نافذة طباعة المتصفح (src/export/print.ts).
+import { Briefcase, Calendar, ChevronLeft, ChevronRight, Copy, Home, IdCard, MapPin, Network, Printer } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { HOUSEHOLD_PAGE } from '../db/query.ts'
@@ -13,6 +13,8 @@ import { Missing } from '../ui/Missing.tsx'
 import { DrawerShell, type DrawerNav } from './DrawerShell.tsx'
 import { audit } from '../auth/audit.ts'
 import { useCan } from '../auth/session.ts'
+import { printSheet } from '../export/print.ts'
+import { CardSheet } from '../export/Sheets.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -161,6 +163,12 @@ function Card({ person, onOpenEmployee, onPage }: { person: PersonRow; onOpenEmp
       <div className="sm-drawer__foot">
         <button type="button" className="sm-btn sm-btn--primary" onClick={async e => { if (await copyId(person.id, e.currentTarget.closest('.sm-drawer')?.querySelector('.sm-idchip .sm-mono'))) audit('copy', 'رقم الهوية', person.id) }}>
           <Copy size={16} {...ic} />نسخ الهوية
+        </button>
+        <button type="button" className="sm-btn" onClick={() => printSheet({
+          about: `بطاقة: ${name || 'سجل بلا اسم'}`, count: 1, id: person.id,
+          sheet: meta => <CardSheet meta={meta} person={person} withWork={can('employees')} />,
+        })}>
+          <Printer size={16} {...ic} />طباعة
         </button>
         {can('household') && <>
           <button type="button" className="sm-btn" onClick={() => { setTab('household'); tabRefs.current[2]?.focus() }}>

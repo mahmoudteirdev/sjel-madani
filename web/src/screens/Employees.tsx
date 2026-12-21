@@ -14,6 +14,10 @@ import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { useRowSelection } from '../ui/useRowSelection.ts'
 import { EmployeeDrawer, LinkBadge } from './EmployeeDrawer.tsx'
+import { maskId } from '../auth/log.ts'
+import { ExportButton } from '../export/ExportButton.tsx'
+import { employeeFields } from '../export/export.ts'
+import { isIdQuery } from '../search/search.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -123,6 +127,17 @@ export function Employees(p: Props) {
                 <span className="sm-toolbar__count">
                   {res ? <>{employeesCount(res.total)} · <b className="sm-num">{Math.round(res.ms)} ms</b></> : <span className="sm-skel" style={{ width: 120 }} />}
                 </span>
+                <span style={{ flex: 1 }} />
+                {res && (
+                  <ExportButton
+                    title="تصدير دليل الموظفين"
+                    label="دليل الموظفين"
+                    about={`الموظفون${query ? `: «${isIdQuery(query) ? maskId(query.replace(/\s/g, '')) : query}»` : ''}${unlinked ? ' · غير مرتبط' : ''}`}
+                    count={res.total}
+                    fields={employeeFields}
+                    load={() => db.findEmployees(query, { smart, unlinked, limit: res.total }).then(r => r.rows)}
+                  />
+                )}
               </div>
               {phone ? (
                 <ul className="sm-cards results-cards" aria-busy={!res}>

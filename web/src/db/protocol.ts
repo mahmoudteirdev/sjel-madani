@@ -13,11 +13,11 @@ export type Status =
 export type Request =
   | { id: number; type: 'status' }
   | { id: number; type: 'import'; source: File | string }
-  | { id: number; type: 'find'; query: string; smart: boolean; offset: number; gov?: number | null; place?: Place }
+  | { id: number; type: 'find'; query: string; smart: boolean; offset: number; limit?: number; gov?: number | null; place?: Place }
   | { id: number; type: 'govCounts'; query: string; smart: boolean }
   | { id: number; type: 'household'; rid: number; offset: number }
   | { id: number; type: 'stats' }
-  | { id: number; type: 'findEmployees'; query: string; smart: boolean; unlinked: boolean; offset: number }
+  | { id: number; type: 'findEmployees'; query: string; smart: boolean; unlinked: boolean; offset: number; limit?: number }
   | { id: number; type: 'employee'; rid: number }
   | { id: number; type: 'lookupIds'; ids: string[] }
   | { id: number; type: 'family'; rid: number }

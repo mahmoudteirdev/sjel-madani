@@ -44,7 +44,7 @@ test('check a pasted list, match it, filter, and correct a line', async ({ ready
 test('a CSV file: only its ID column is read', async ({ ready: page }) => {
   await openBulk(page)
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'رفع ملف CSV' }).click()
+  await page.getByRole('button', { name: 'رفع ملف Excel أو CSV' }).click()
   await (await chooser).setFiles({
     name: 'كشف.csv', mimeType: 'text/csv',
     buffer: Buffer.from('الاسم,رقم الهوية,المبلغ\nسجى,401237958,100\nعائشة,426671148,50\n', 'utf8'),

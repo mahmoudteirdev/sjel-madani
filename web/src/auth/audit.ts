@@ -1,7 +1,7 @@
 // The access log as the screens use it: audit() adds an entry for the signed-in user. If the entry makes the
 // account lock for unusual activity, the app is told at once and signs the user out.
 import type { PublicUser } from './accounts.ts'
-import { logAction, type Action } from './log.ts'
+import { logAction, type Action, type FileInfo } from './log.ts'
 
 let current: PublicUser | null = null
 let lockedOut: (() => void) | null = null
@@ -9,6 +9,15 @@ let lockedOut: (() => void) | null = null
 export function setAuditUser(user: PublicUser | null, onLockedOut: (() => void) | null = null) {
   current = user
   lockedOut = onLockedOut
+}
+
+/** The user signed in and not locked, or null. */
+export const signedIn = () => current
+
+/** A file or a print about to leave the app. Awaited and never skipped: if it cannot be logged, it must not go out. */
+export async function auditFile(action: 'export' | 'print', text: string, file: FileInfo, id: string | null = null) {
+  if (!current) throw new Error('الجلسة مقفلة.')
+  await logAction(current, action, text, id, Date.now(), file)
 }
 
 /** id: the full national ID the entry is about (stored masked and hashed), if any. */

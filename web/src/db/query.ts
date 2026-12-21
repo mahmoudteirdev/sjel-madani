@@ -202,6 +202,12 @@ export function getStats(run: RunSql): IndexStats {
 /** السجلات الكاملة لأرقام rid، بالترتيب نفسه. */
 export function getPeople(run: RunSql, rids: readonly number[]): PersonRow[] {
   if (!rids.length) return []
+  // SQLite takes at most 32,766 values in one query; an export asks for up to 50,000 people.
+  if (rids.length > 10_000) {
+    const out: PersonRow[] = []
+    for (let i = 0; i < rids.length; i += 10_000) for (const r of getPeople(run, rids.slice(i, i + 10_000))) out.push(r)
+    return out
+  }
   const rows = run(
     `SELECT p.rid, p.id, p.first, p.father, p.grand, p.family, p.mother, p.dob, g.name AS gov, a.name AS area,
             p.hood, p.hood_no, p.house_no, p.nahia, e.eid, e.job, e.workplace

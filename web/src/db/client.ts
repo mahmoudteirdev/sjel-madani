@@ -55,15 +55,16 @@ function read<T>(body: Body): Promise<T> {
 export const db = {
   status: () => call<Status>({ type: 'status' }),
   import: (source: File | string, onProgress?: Pending['onProgress']) => call<Status>({ type: 'import', source }, onProgress),
-  /** gov: null = غير مسجّلة، undefined = كل المحافظات. */
-  find: (query: string, { smart = true, offset = 0, gov, place }: { smart?: boolean; offset?: number; gov?: number | null; place?: Place } = {}) =>
-    read<FindResponse>({ type: 'find', query, smart, offset, gov, place }),
+  /** limit: a page by default; an export asks for all its rows at once.
+   *  gov: null = غير مسجّلة، undefined = كل المحافظات. */
+  find: (query: string, { smart = true, offset = 0, limit, gov, place }: { smart?: boolean; offset?: number; limit?: number; gov?: number | null; place?: Place } = {}) =>
+    read<FindResponse>({ type: 'find', query, smart, offset, limit, gov, place }),
   /** null: النتائج أكثر من أن تُوزَّع على المحافظات (GOV_COUNTS_MAX). */
   govCounts: (query: string, smart: boolean) => read<GovCount[] | null>({ type: 'govCounts', query, smart }),
   household: (rid: number, offset = 0) => read<HouseholdPage>({ type: 'household', rid, offset }),
   stats: () => call<IndexStats>({ type: 'stats' }),
-  findEmployees: (query: string, { smart = true, unlinked = false, offset = 0 }: { smart?: boolean; unlinked?: boolean; offset?: number } = {}) =>
-    read<EmployeesResponse>({ type: 'findEmployees', query, smart, unlinked, offset }),
+  findEmployees: (query: string, { smart = true, unlinked = false, offset = 0, limit }: { smart?: boolean; unlinked?: boolean; offset?: number; limit?: number } = {}) =>
+    read<EmployeesResponse>({ type: 'findEmployees', query, smart, unlinked, offset, limit }),
   employee: (rid: number) => read<EmployeeDetail | null>({ type: 'employee', rid }),
   /** Family links and the household of one person (Phase 2, task 8). */
   family: (rid: number) => read<Family | null>({ type: 'family', rid }),

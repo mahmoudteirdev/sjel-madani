@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { check, digitsText, parseIds, problemText } from './bulk'
+import { check, digitsText, parseIds, parseSheet, problemText } from './bulk'
 
 describe('bulk ID list', () => {
   it('reads one ID per line, with Arabic digits, inner spaces and separators', () => {
@@ -20,6 +20,11 @@ describe('bulk ID list', () => {
   it('CSV: reads only the ID column and skips its header', () => {
     const e = parseIds('الاسم,رقم الهوية,المبلغ\nسجى,401237958,100\n"علي","403118260",50\nمحمد,4031,20', true)
     expect(e.map(x => [x.line, x.raw.replace(/"/g, ''), x.id])).toEqual([[2, '401237958', '401237958'], [3, '403118260', '403118260'], [4, '4031', null]])
+  })
+
+  it('Excel: number cells keep an ID\'s lost leading zero; empty rows and dates are skipped', () => {
+    const e = parseSheet([['الاسم', 'رقم الهوية', 'التاريخ'], ['سجى', 401237958, new Date(0)], ['سليم', 12345678, null], [null, null, null], ['علي', '12345678', null]])
+    expect(e.map(x => [x.line, x.raw, x.id])).toEqual([[2, '401237958', '401237958'], [3, '012345678', '012345678'], [5, '12345678', null]])
   })
 
   it('names digit counts with the right Arabic number form', () => {

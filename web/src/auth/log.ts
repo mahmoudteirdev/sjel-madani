@@ -9,6 +9,10 @@ export const ACTION_TEXT: Record<Action, string> = {
   search: 'بحث', view: 'اطلاع', copy: 'نسخ', print: 'طباعة', export: 'تصدير', alert: 'نشاط غير معتاد',
 }
 
+/** A file or a printed page that left the app: its description only, never its content. */
+export type FileFormat = 'xlsx' | 'csv' | 'print'
+export interface FileInfo { name: string; count: number; format: FileFormat; masked: boolean }
+
 export interface Entry {
   seq?: number
   t: number
@@ -21,6 +25,8 @@ export interface Entry {
   /** «••• ••• 958», or null when the entry is about no single ID. */
   idMask: string | null
   idHash: string | null
+  /** For «تصدير» and «طباعة». */
+  file?: FileInfo
 }
 
 export const KEEP_DAYS = 365
@@ -75,8 +81,8 @@ async function add(e: Entry) {
  * locked until an admin unlocks them, and an alert is logged. Admins only get the alert: locking the last admin
  * would leave nobody to manage the accounts. Returns true when the user was just locked.
  */
-export async function logAction(user: PublicUser, action: Exclude<Action, 'alert'>, text: string, id: string | null = null, now = Date.now()) {
-  await add({ t: now, user: user.id, userName: user.name, action, text, idMask: id && maskId(id), idHash: id && (await idHash(id)) })
+export async function logAction(user: PublicUser, action: Exclude<Action, 'alert'>, text: string, id: string | null = null, now = Date.now(), file?: FileInfo) {
+  await add({ t: now, user: user.id, userName: user.name, action, text, idMask: id && maskId(id), idHash: id && (await idHash(id)), ...(file && { file }) })
   if (action !== 'view') return false
   const recent = (await entriesSince(now - HOUR)).filter(e => e.user === user.id)
   const views = new Set(recent.filter(e => e.action === 'view').map(e => e.idHash ?? e.text)).size
@@ -100,6 +106,10 @@ export async function readLog({ day, user, action, idHash: h }: LogFilter): Prom
     .filter(e => (!user || e.user === user) && (!action || e.action === action) && (!h || e.idHash === h))
     .sort((a, b) => b.t - a.t || (b.seq ?? 0) - (a.seq ?? 0))
 }
+
+/** «سجل التصدير»: files and prints since a time, newest first; of one user, or everyone's. */
+export const readFiles = async (since: number, user?: string) =>
+  (await entriesSince(since)).filter((e): e is Entry & { file: FileInfo } => !!e.file && (!user || e.user === user)).sort((a, b) => b.t - a.t || (b.seq ?? 0) - (a.seq ?? 0))
 
 /** Alerts of the last 30 days, newest first. */
 export const recentAlerts = async (now = Date.now()) =>

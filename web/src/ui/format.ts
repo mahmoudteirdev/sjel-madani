@@ -30,6 +30,34 @@ export function employeesCount(n: number): string {
   return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'موظفين' : 'موظفًا'}`
 }
 
+/** «سجل واحد»، «سجلان»، «3 سجلات»، «38 سجلًا». */
+export function records(n: number): string {
+  if (n === 0) return 'لا سجلات'
+  if (n === 1) return 'سجل واحد'
+  if (n === 2) return 'سجلان'
+  return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'سجلات' : 'سجلًا'}`
+}
+
+/** «ملف واحد»، «ملفان»، «4 ملفات»، «12 ملفًا». */
+export function files(n: number): string {
+  if (n === 0) return 'لا ملفات'
+  if (n === 1) return 'ملف واحد'
+  if (n === 2) return 'ملفان'
+  return `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'ملفات' : 'ملفًا'}`
+}
+
+/** «اليوم 10:52»، «أمس 14:03»، «2026-12-09 10:55». */
+export function dayTime(t: number, now = Date.now()): string {
+  const d = new Date(t)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const clock = `${two(d.getHours())}:${two(d.getMinutes())}`
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (d.toDateString() === new Date(now).toDateString()) return `اليوم ${clock}`
+  if (d.toDateString() === yesterday.toDateString()) return `أمس ${clock}`
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${clock}`
+}
+
 /** «شخص واحد مسجّل»، «شخصان مسجّلان»، «6 مسجّلين»، «36 مسجّلًا» (سكان منزل). */
 export function residents(n: number): string {
   if (n === 1) return 'شخص واحد مسجّل'

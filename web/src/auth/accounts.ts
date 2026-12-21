@@ -7,18 +7,19 @@ export const ROLES: Role[] = ['clerk', 'hr', 'admin']
 export const ROLE_TEXT: Record<Role, string> = { clerk: 'موظف شباك', hr: 'شؤون موظفين', admin: 'مدير النظام' }
 
 /** What a role may do beyond searching citizens, opening a card, copying an ID and printing a card (everyone). */
-export type Permission = 'household' | 'employees' | 'bulk' | 'admin'
+export type Permission = 'household' | 'employees' | 'bulk' | 'export' | 'admin'
 const GRID: Record<Permission, Role[]> = {
   household: ['clerk', 'admin'], // سكان المنزل وروابط العائلة
   employees: ['hr', 'admin'], // دليل الموظفين وبيانات العمل
   bulk: ['hr', 'admin'], // البحث الجماعي
+  export: ['hr', 'admin'], // تصدير القوائم (الحدود في export.ts) وطباعة كشف المنزل
   admin: ['admin'], // المستخدمون، سجل الاطلاع، كشف التكرار، المؤشرات، تحديث الفهرس
 }
 export const can = (role: Role | undefined, p: Permission) => role !== undefined && GRID[p].includes(role)
 
 /** The permission a screen (TopBar's Screen) needs; the others are open to every role. */
 const NEEDS: Partial<Record<string, Permission>> = {
-  employees: 'employees', bulk: 'bulk', household: 'household', family: 'household', dups: 'admin', metrics: 'admin', admin: 'admin',
+  employees: 'employees', bulk: 'bulk', exports: 'export', household: 'household', family: 'household', dups: 'admin', metrics: 'admin', admin: 'admin',
 }
 export const canSee = (role: Role, s: string) => { const p = NEEDS[s]; return p === undefined || can(role, p) }
 

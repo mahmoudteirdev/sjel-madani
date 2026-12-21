@@ -16,6 +16,9 @@ import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
 import { useCan } from '../auth/session.ts'
+import { maskId } from '../auth/log.ts'
+import { ExportButton } from '../export/ExportButton.tsx'
+import { personFields } from '../export/export.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -24,6 +27,7 @@ const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
  * the governorate, area and hood for the chip. A place filter is kept across new searches and the matching mode.
  */
 export interface GovFilter { gov: number | null; place?: Place & { label: string } }
+const exportFields = personFields<PersonRow>(p => p)
 export type Density = 'compact' | 'comfortable'
 
 // 640px and below: the table becomes a list of cards (spec, section 4).
@@ -113,6 +117,9 @@ export function Results(p: Props) {
   }
 
   const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
+
+  const exportAbout = `نتائج «${isIdQuery(query) ? maskId(query.replace(/\s/g, '')) : query}»`
+    + (filter?.place ? ` · المنطقة: ${filter.place.label}` : filter ? ` · المحافظة: ${govLabel(counts?.find(c => c.gov === filter.gov), filter.gov)}` : '')
 
   const { onOpened } = p
   useEffect(() => { if (open !== null) onOpened() }, [open, onOpened])
@@ -222,6 +229,16 @@ export function Results(p: Props) {
                 ) : <span className="sm-skel" style={{ width: 120 }} />}
               </span>
               <span style={{ flex: 1 }} />
+              {res && (
+                <ExportButton
+                  title="تصدير نتائج البحث"
+                  label="نتائج المواطنين"
+                  about={exportAbout}
+                  count={res.total}
+                  fields={exportFields}
+                  load={() => db.find(query, { smart, gov: filter?.gov, place, limit: res.total }).then(r => r.people)}
+                />
+              )}
               {!phone && (
                 <div className="sm-seg" role="group" aria-label="الكثافة">
                   <button type="button" aria-pressed={p.density === 'compact'} onClick={() => p.onDensity('compact')}>مضغوط</button>

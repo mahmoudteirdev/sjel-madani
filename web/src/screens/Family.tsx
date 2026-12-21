@@ -1,7 +1,7 @@
 // Household page and family links page (Phase 2, task 8). Both read db.family(rid): the household and the
 // links that the index infers from names (rules in src/db/query.ts, getFamily). The links are never a field
 // of the registry, so both pages say so.
-import { Briefcase, CircleCheck, CircleHelp, Home, Info, Network } from 'lucide-react'
+import { Briefcase, CircleCheck, CircleHelp, Home, Info, Network, Printer } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { PAGE_SIZE } from '../db/query.ts'
@@ -14,6 +14,10 @@ import { Empty, Pager } from '../ui/Pager.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { audit } from '../auth/audit.ts'
 import { useCan } from '../auth/session.ts'
+import { ExportButton } from '../export/ExportButton.tsx'
+import { personFields, type Field } from '../export/export.ts'
+import { printSheet } from '../export/print.ts'
+import { HouseholdSheet } from '../export/Sheets.tsx'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
@@ -107,9 +111,16 @@ const EmployeeBadge = () => useCan()('employees') ? <span className="sm-badge sm
 
 // ── سكان المنزل ──
 
+type Resident = { person: PersonRow; relation: string }
+const residentFields: Field<Resident>[] = [
+  ...personFields<Resident>(r => r.person),
+  { key: 'relation', label: 'الصلة (مستنتجة)', columns: [{ label: 'الصلة (مستنتجة)', value: r => r.relation }] },
+]
+
 export function HouseholdScreen(p: Props) {
   const [page, setPage] = useState(0)
   const phone = useMedia('(max-width: 640px)')
+  const can = useCan()
   const address = (f: Family) => {
     const x = f.person
     return [x.gov, x.area, x.hood ?? (x.hood_no !== null ? `حي ${x.hood_no}` : null)].filter(Boolean).join(' · ')
@@ -127,6 +138,11 @@ export function HouseholdScreen(p: Props) {
         const rank = (r: PersonRow) => (r.rid === f.person.rid ? -1 : links.has(r.rid) ? RANK.indexOf(links.get(r.rid)!.rel) : RANK.length)
         const sorted = (f.household ?? []).map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(x => x.r)
         const rows = sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+        const residentRows: Resident[] = sorted.map(r => {
+          const l = links.get(r.rid)
+          return { person: r, relation: r.rid === f.person.rid ? 'الشخص المحدد' : l ? relationLabel(l.rel, l.gender) + (l.sure ? '' : '؟') : '' }
+        })
+        const about = `سكان المنزل ${f.person.house_no} · ${address(f)}`
         const rel = (r: PersonRow) => {
           if (r.rid === f.person.rid) return <span className="sm-badge sm-badge--primary">الشخص المحدد</span>
           const l = links.get(r.rid)
@@ -140,6 +156,11 @@ export function HouseholdScreen(p: Props) {
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
               <button type="button" className="sm-btn" onClick={p.onFamily}><Network size={16} {...ic} />عرض روابط العائلة</button>
+              {f.household && can('export') && (
+                <button type="button" className="sm-btn" onClick={() => printSheet({
+                  about, count: residentRows.length, sheet: meta => <HouseholdSheet meta={meta} person={f.person} rows={residentRows} />,
+                })}><Printer size={16} {...ic} />طباعة كشف المنزل</button>
+              )}
             </div>
             {!f.household ? (
               <Empty icon={<Home size={28} {...ic} />} title="رقم المنزل غير مسجّل" text="لا يمكن عرض سكان المنزل بدونه. روابط العائلة تبقى متاحة بالأسماء." />
@@ -147,6 +168,8 @@ export function HouseholdScreen(p: Props) {
               <div className="sm-tablewrap">
                 <div className="sm-toolbar">
                   <span className="sm-toolbar__count"><b>{residents(f.household.length)}</b> في هذا المنزل</span>
+                  <span style={{ flex: 1 }} />
+                  <ExportButton title="تصدير سكان المنزل" label="سكان المنزل" about={about} count={residentRows.length} fields={residentFields} load={async () => residentRows} />
                 </div>
                 {phone ? (
                   <ul className="sm-cards results-cards">

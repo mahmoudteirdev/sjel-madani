@@ -117,7 +117,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'import': return importIndex(req.source, post, req.id)
     case 'find': {
       const t = performance.now()
-      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset, gov: req.gov, place: req.place })
+      const r = findPeople(run, req.query, { smart: req.smart, offset: req.offset, limit: req.limit, gov: req.gov, place: req.place })
       return { ...r, people: getPeople(run, r.rids), ms: performance.now() - t }
     }
     case 'govCounts': return govCounts(run, req.query, req.smart)
@@ -126,7 +126,7 @@ const handle = async (req: Request, post: (r: Response) => void): Promise<unknow
     case 'findEmployees': {
       const t = performance.now()
       employees ??= loadEmployees(run)
-      return { ...findEmployees(employees, req.query, { smart: req.smart, unlinked: req.unlinked, offset: req.offset }), ms: performance.now() - t }
+      return { ...findEmployees(employees, req.query, { smart: req.smart, unlinked: req.unlinked, offset: req.offset, limit: req.limit }), ms: performance.now() - t }
     }
     case 'employee': return getEmployee(run, req.rid)
     case 'family': return getFamily(run, req.rid)

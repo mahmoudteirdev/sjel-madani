@@ -317,3 +317,60 @@ body { margin: 0; min-height: 100vh; }
   .admin-tabs { overflow-x: auto; scrollbar-width: none; }
   .admin-tabs a { white-space: nowrap; }
 }
+
+/* Export (Phase 2, task 6): the dialog and «سجل التصدير». */
+.export-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; color: var(--ink); box-shadow: var(--shadow-lg); overflow: auto; }
+.export-dialog:not([open]) { display: none; }
+.export-dialog::backdrop { background: var(--overlay); }
+.export-dialog__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); }
+.export-dialog__body { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
+.export-dialog__count { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary-text); }
+.export-dialog__group { display: flex; flex-direction: column; gap: var(--space-2); }
+.export-dialog__fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 var(--space-4); }
+.export-dialog__fields label { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; cursor: pointer; }
+.export-dialog__fields label[aria-disabled] { color: var(--ink-muted); cursor: default; }
+.export-dialog__mask { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.export-dialog__foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); background: var(--surface-sunken); }
+.exports-table tbody tr { cursor: default; }
+.exports-file { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 260px; }
+.exports-file > svg { flex: none; margin-top: 3px; }
+.exports-file > span { display: flex; flex-direction: column; }
+.exports-file__name { align-self: flex-start; font-size: 13px; font-weight: 500; }
+.exports-file .caption { color: var(--ink-muted); }
+
+/* A4 printing. On screen the sheet is laid out but hidden, so its fonts load before printing. */
+.print-root { position: fixed; inset: 0 auto auto 0; width: 178mm; visibility: hidden; pointer-events: none; z-index: -1; background: #ffffff; color: #0f1b2d; }
+.print-sheet { display: flex; flex-direction: column; gap: 24px; min-height: 260mm; }
+.print-sheet h1 { margin: 0; font-size: 26px; line-height: 38px; }
+.print-head { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 2px solid #0f2747; }
+.print-head .sm-mark { width: 44px; height: 44px; font-size: 22px; }
+.print-head__title { flex: 1; display: flex; flex-direction: column; }
+.print-head__title b { font-size: 18px; }
+.print-head__title span { font-size: 12px; color: #465468; }
+.print-head__ref { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: #465468; }
+.print-head__ref .sm-mono { font-size: 12px; color: #0f1b2d; }
+.print-id { font-size: 13px; color: #465468; }
+.print-id .sm-mono { font-size: 18px; font-weight: 600; color: #0f1b2d; }
+.print-section { display: flex; flex-direction: column; gap: 10px; }
+.print-section h2 { margin: 0; font-size: 14px; color: #465468; }
+.print-section .sm-dl { grid-template-columns: 160px 1fr; }
+.print-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 18px; }
+.print-table th, .print-table td { padding: 5px 8px; border-bottom: 1px solid #cbd3de; text-align: start; }
+.print-table th { color: #465468; font-weight: 600; border-bottom-color: #0f2747; }
+.print-table tr { break-inside: avoid; }
+.print-table .sm-mono { white-space: nowrap; font-size: 12px; }
+.print-note { margin: 0; font-size: 11px; line-height: 18px; color: #465468; }
+.print-foot { margin-top: auto; padding-top: 16px; border-top: 1px solid #cbd3de; display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; line-height: 18px; color: #465468; break-inside: avoid; }
+.print-foot > div { display: flex; flex-direction: column; }
+.print-foot__sign { align-items: center; gap: 4px; }
+.print-foot__line { width: 160px; height: 36px; border-bottom: 1px solid #465468; }
+.print-mark { position: absolute; top: 130mm; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 64px; font-weight: 700; color: rgba(15, 39, 71, 0.05); white-space: nowrap; }
+@page { size: A4; margin: 14mm 16mm 18mm; @bottom-left { content: "صفحة " counter(page) " من " counter(pages); font: 11px "IBM Plex Sans Arabic", sans-serif; color: #465468; } }
+@media print {
+  /* Only the sheet prints. Ctrl+P on a screen (a list of people) prints this line instead. */
+  html, body { background: #ffffff !important; min-height: 0 !important; height: auto !important; }
+  body > :not(.print-root) { display: none !important; }
+  body:not(:has(> .print-root))::before { content: "الطباعة من زر «طباعة» داخل التطبيق فقط."; color: #0f1b2d; }
+  .print-root { position: static; width: auto; visibility: visible; z-index: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-mark { position: fixed; }
+}

@@ -16,6 +16,7 @@ import { Bulk, type BulkInput } from './screens/Bulk.tsx'
 import { Compare } from './screens/Compare.tsx'
 import { Duplicates, type DupFilter, type Pair } from './screens/Duplicates.tsx'
 import { Employees } from './screens/Employees.tsx'
+import { Exports } from './screens/Exports.tsx'
 import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
 import { Geo, type GeoSelection } from './screens/Geo.tsx'
 import { Metrics } from './screens/Metrics.tsx'
@@ -43,7 +44,7 @@ type DupsView = { screen: 'dups'; filter: DupFilter; page: number }
 type CompareView = { screen: 'compare'; a: number; b: number; from: 'dups' | 'results'; queue: Pair[] }
 type GeoView = { screen: 'geo' } & GeoSelection
 type AdminView = { screen: 'admin'; tab: 'users' | 'roles' | 'log' }
-type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView | GeoView | { screen: 'metrics' } | AdminView
+type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | PersonView | DupsView | CompareView | GeoView | { screen: 'metrics' } | { screen: 'exports' } | AdminView
 
 const HOME: View = { screen: 'home' }
 const NO_BULK: BulkInput = { text: '', source: null, focusLine: null }
@@ -158,6 +159,10 @@ function App() {
     }
   }, [active])
 
+  // An open dialog is drawn above everything, the lock included: close it when the session locks.
+  const locked = auth?.locked === true
+  useEffect(() => { if (locked) for (const d of document.querySelectorAll('dialog')) d.close() }, [locked])
+
   // بحث جديد يُضاف إلى سجل المتصفح؛ تغيير الوضع أو المحافظة أو الصفحة يستبدل الحالة الحالية.
   const go = (v: View, replace = false) => {
     if (replace) history.replaceState({ ...v, sid: sid.current }, '')
@@ -169,7 +174,7 @@ function App() {
 
   const onNavigate = (s: Screen) => {
     if (s === view.screen || !auth || !canSee(auth.user.role, s)) return
-    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : s === 'geo' ? { screen: 'geo' } : s === 'metrics' ? { screen: 'metrics' } : s === 'admin' ? { screen: 'admin', tab: 'users' } : results('', smart))
+    go(s === 'home' ? { screen: 'home' } : s === 'employees' ? employees('', smart) : s === 'bulk' ? { screen: 'bulk', step: 'input' } : s === 'dups' ? { screen: 'dups', filter: 'high', page: 0 } : s === 'geo' ? { screen: 'geo' } : s === 'metrics' ? { screen: 'metrics' } : s === 'exports' ? { screen: 'exports' } : s === 'admin' ? { screen: 'admin', tab: 'users' } : results('', smart))
   }
   const onAdminTab = (t: AdminTab) => {
     if (t === 'dups' || t === 'metrics') onNavigate(t)
@@ -310,6 +315,8 @@ function App() {
         />
       ) : view.screen === 'metrics' ? (
         <Metrics tabs={tabs('metrics')} />
+      ) : view.screen === 'exports' ? (
+        <Exports />
       ) : view.screen === 'geo' ? (
         <Geo
           status={status}

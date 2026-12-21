@@ -1,19 +1,24 @@
 // Bulk ID search (Phase 2, task 10): 1 enter the list (paste, or a CSV / text file), check it,
-// 2 match it against the local index and review every line. Step 3 (export) comes with step 6h.
+// 2 match it against the local index and review every line, 3 export what the filter shows.
 // The list lives in App state only: never in the URL, the history state or the logs.
 import { Check, CircleAlert, CircleCheck, CircleX, ClipboardPaste, Copy, Pencil, Search, TriangleAlert, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { PAGE_SIZE } from '../db/query.ts'
 import type { PersonRow, Status } from '../db/protocol.ts'
-import { BULK_MAX, check, parseIds, problemText, type Entry } from '../search/bulk.ts'
+import { BULK_MAX, check, parseIds, parseSheet, problemText, type Entry } from '../search/bulk.ts'
 import { formatId } from '../search/search.ts'
 import { count } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Pager } from '../ui/Pager.tsx'
 import { audit } from '../auth/audit.ts'
+import { ExportButton } from '../export/ExportButton.tsx'
+import { personFields, type Field } from '../export/export.ts'
 
 const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+
+/** Checked before reading: a list of 5,000 IDs is far smaller, even with other columns. */
+const FILE_MAX = 10 * 1024 ** 2
 
 export interface BulkInput {
   text: string
@@ -74,7 +79,7 @@ function Steps({ step, onInput }: { step: 'input' | 'results'; onInput: () => vo
           : <button type="button" className="bulk-steps__back" onClick={onInput}>{dot(<Check size={14} {...ic} />, false, true)}{label('إدخال القائمة', false)}<span className="sm-sr"> (مكتمل، للعودة والتعديل)</span></button>}
       </li>
       <li aria-current={step === 'results' ? 'step' : undefined}>{dot(2, step === 'results')}{label('المطابقة والمراجعة', step === 'results')}</li>
-      <li>{dot(3, false)}{label('التصدير', false)}<span className="caption" style={{ color: 'var(--ink-subtle)' }}>(قريبًا)</span></li>
+      <li>{dot(3, false)}{label('التصدير', false)}</li>
     </ol>
   )
 }
@@ -104,9 +109,18 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
   const onFile = async (f: File | undefined) => {
     if (!f) return
     setFileError(null)
-    if (/\.xlsx?$/i.test(f.name)) { setFileError('ملفات Excel غير مدعومة بعد: احفظ الملف بصيغة CSV ثم ارفعه.'); return }
-    // A CSV becomes the list of its ID column, one per line, so it can be checked and corrected here.
-    const entries = parseIds(await f.text(), true)
+    if (/\.xls$/i.test(f.name)) { setFileError('صيغة Excel القديمة (xls) غير مدعومة: احفظ الملف بصيغة xlsx أو CSV ثم ارفعه.'); return }
+    if (f.size > FILE_MAX) { setFileError(`الملف أكبر من ${FILE_MAX / 1024 ** 2} MB. اترك فيه عمود أرقام الهوية فقط ثم ارفعه.`); return }
+    // A file becomes the list of its ID column, one per line, so it can be checked and corrected here.
+    let entries: Entry[]
+    try {
+      entries = /\.xlsx$/i.test(f.name)
+        ? parseSheet(await (await import('read-excel-file/browser')).readSheet(f))
+        : parseIds(await f.text(), true)
+    } catch {
+      setFileError('تعذّرت قراءة الملف. تأكد أنه ملف Excel سليم وغير محمي بكلمة مرور.')
+      return
+    }
     if (!entries.length) { setFileError('لم يُعثر في الملف على عمود أرقام هوية.'); return }
     p.onInput({ text: entries.map(e => e.raw.replace(/"/g, '')).join('\n'), source: f.name, focusLine: null })
   }
@@ -119,10 +133,10 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
             <ClipboardPaste size={14} {...ic} />لصق
           </button>
           <button type="button" aria-pressed={!!input.source} onClick={() => fileRef.current?.click()}>
-            <Upload size={14} {...ic} />رفع ملف CSV
+            <Upload size={14} {...ic} />رفع ملف Excel أو CSV
           </button>
         </div>
-        <input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
+        <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,text/csv,text/plain" hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
         {fileError && <div role="alert" className="bulk-note bulk-note--danger"><CircleAlert size={16} {...ic} /><span>{fileError}</span></div>}
         {input.source && <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>من الملف: <b>{input.source}</b> (عمود أرقام الهوية فقط)</span>}
         <label className="sm-field">
@@ -136,7 +150,7 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
             spellCheck={false}
             aria-describedby="bulk-hint"
           />
-          <span id="bulk-hint" className="sm-field__hint">تُقبل الفواصل والمسافات والأرقام العربية (٠–٩). الحد: {count(BULK_MAX)} رقم في المرة. لملف Excel: احفظه بصيغة CSV أولًا.</span>
+          <span id="bulk-hint" className="sm-field__hint">تُقبل الفواصل والمسافات والأرقام العربية (٠–٩). الحد: {count(BULK_MAX)} رقم في المرة. من ملف Excel تُقرأ الورقة الأولى.</span>
         </label>
       </section>
 
@@ -175,7 +189,21 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
 
 type Kind = 'matched' | 'missing' | 'invalid' | 'dup'
 type Filter = 'all' | 'review' | 'matched'
+/** person: the match, or for a repeat the match of the ID it repeats. */
 type Line = { entry: Entry; kind: Kind; person: PersonRow | null }
+
+const KIND_TEXT: Record<Kind, string> = { matched: 'مطابق', missing: 'غير موجود', invalid: 'صيغة خاطئة', dup: 'مكرر' }
+const problemNote = ({ entry, kind }: Line) => kind === 'invalid' ? problemText(entry.problem!)
+  : kind === 'dup' ? `مكرر مع السطر ${entry.dupOf}`
+  : kind === 'missing' ? 'لا سجل بهذا الرقم · ربما بعد آخر تحديث للفهرس' : null
+
+// The list as entered (line, number, status), then the registry's fields without a second ID column.
+const [, ...registryFields] = personFields<Line>(l => l.person)
+const exportFields: Field<Line>[] = [
+  { key: 'id', label: 'الرقم المُدخل', required: true, columns: [{ label: 'السطر', value: l => l.entry.line }, { label: 'الرقم المُدخل', value: l => l.entry.id ?? l.entry.raw, id: true }] },
+  { key: 'state', label: 'الحالة والملاحظة', required: true, columns: [{ label: 'الحالة', value: l => KIND_TEXT[l.kind] }, { label: 'ملاحظة', value: problemNote }] },
+  ...registryFields,
+]
 
 const BADGE: Record<Kind, ReactNode> = {
   matched: <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />مطابق</span>,
@@ -252,6 +280,18 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
               {chip('matched', 'مطابق', counts.matched)}
             </div>
           )}
+          <span style={{ flex: 1 }} />
+          {current && (
+            <ExportButton
+              title="تصدير نتائج المطابقة"
+              text="تصدير النتائج"
+              label="بحث جماعي"
+              about={`بحث جماعي: ${ids(entries.length)}${filter === 'review' ? ' · يحتاج مراجعة' : filter === 'matched' ? ' · مطابق' : ''}`}
+              count={shown.length}
+              fields={exportFields}
+              load={async () => shown}
+            />
+          )}
         </div>
         <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
           <table className="sm-table sm-table--compact" aria-busy={!current}>
@@ -267,7 +307,7 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
             </thead>
             <tbody>
               {current
-                ? pageLines.map((l, i) => <Row key={`${l.entry.line}-${i}-${l.entry.raw}`} line={l} byId={current.byId} onCorrect={onCorrect} />)
+                ? pageLines.map((l, i) => <Row key={`${l.entry.line}-${i}-${l.entry.raw}`} line={l} onCorrect={onCorrect} />)
                 : Array.from({ length: 6 }, (_, i) => (
                   <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
                     {[30, 100, 70, 200, 160, 50].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
@@ -291,13 +331,10 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
   )
 }
 
-function Row({ line: { entry, kind, person }, byId, onCorrect }: { line: Line; byId: Map<string, PersonRow>; onCorrect: (line: number) => void }) {
-  const who = person ?? (kind === 'dup' && entry.id ? byId.get(entry.id) ?? null : null)
-  const name = who && [who.first, who.father, who.grand, who.family].filter(Boolean).join(' ')
-  const note = kind === 'invalid' ? problemText(entry.problem!)
-    : kind === 'dup' ? `مكرر مع السطر ${entry.dupOf}`
-    : kind === 'missing' ? 'لا سجل بهذا الرقم · ربما بعد آخر تحديث للفهرس'
-    : [who?.gov, who?.area].filter(Boolean).join(' · ')
+function Row({ line, onCorrect }: { line: Line; onCorrect: (line: number) => void }) {
+  const { entry, kind, person } = line
+  const name = person && [person.first, person.father, person.grand, person.family].filter(Boolean).join(' ')
+  const note = problemNote(line) ?? [person?.gov, person?.area].filter(Boolean).join(' · ')
   return (
     <tr style={{ cursor: 'default' }}>
       <td className="sm-num">{entry.line}</td>

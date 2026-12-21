@@ -1,7 +1,7 @@
 // Command palette (Phase 2, task 7): Ctrl K (⌘K) from any screen. Finds citizens and employees as
 // you type, jumps between screens, runs commands. Empty: recent searches (already stored on the
 // device; the palette stores nothing new), navigation and commands. «G C» / «G E» jump directly.
-import { Briefcase, ChartColumn, Clock, CopyCheck, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, User, UserCog, Users, WandSparkles } from 'lucide-react'
+import { Briefcase, ChartColumn, Clock, CopyCheck, FolderOutput, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, User, UserCog, Users, WandSparkles } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import type { EmployeesResponse, FindResponse } from '../db/protocol.ts'
@@ -120,6 +120,7 @@ function Body(p: Props) {
     { key: 'employees', icon: <Briefcase size={15} {...ic} />, main: 'دليل الموظفين', end: kbd('G', 'E'), run: () => close(() => p.onNavigate('employees')) },
     { key: 'bulk', icon: <ListChecks size={15} {...ic} />, main: 'البحث الجماعي', run: () => close(() => p.onNavigate('bulk')) },
     { key: 'geo', icon: <MapPinned size={15} {...ic} />, main: 'المستكشف الجغرافي', run: () => close(() => p.onNavigate('geo')) },
+    { key: 'exports', icon: <FolderOutput size={15} {...ic} />, main: 'سجل التصدير', run: () => close(() => p.onNavigate('exports')) },
     { key: 'dups', icon: <CopyCheck size={15} {...ic} />, main: 'كشف التكرار', run: () => close(() => p.onNavigate('dups')) },
     { key: 'metrics', icon: <ChartColumn size={15} {...ic} />, main: 'مؤشرات النجاح', run: () => close(() => p.onNavigate('metrics')) },
     { key: 'admin', icon: <UserCog size={15} {...ic} />, main: 'الإدارة: المستخدمون وسجل الاطلاع', run: () => close(() => p.onNavigate('admin')) },
