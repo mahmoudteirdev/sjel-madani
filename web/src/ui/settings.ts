@@ -1,7 +1,7 @@
 // Settings (Phase 2, task 4), kept on this device. Personal ones belong to the signed-in user; the device's own
-// (index age, idle lock, export masking, name) are changed by the admin only. A bad stored value means the default.
+// (data age, idle lock, export masking, name) are changed by the admin only. A bad stored value means the default.
 import { useSyncExternalStore } from 'react'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { formatId } from '../search/search.ts'
 
 export type Theme = 'light' | 'dark'
@@ -31,8 +31,6 @@ export interface DeviceSettings {
   maskExports: boolean
   /** «حاسوب الشباك 2», on printed sheets; empty when not set. */
   name: string
-  /** The last integrity check, and the index (its build time) it was made on. */
-  check: { at: number; ok: boolean; builtAt: string } | null
 }
 
 const oneOf = <T,>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or)
@@ -52,13 +50,11 @@ function toPrefs(v: Partial<Record<keyof Prefs, unknown>>): Prefs {
   }
 }
 function toDevice(v: Partial<Record<keyof DeviceSettings, unknown>>): DeviceSettings {
-  const c = v.check as DeviceSettings['check'] | undefined
   return {
     staleDays: validStaleDays(v.staleDays) ? v.staleDays : 30,
     idleMinutes: oneOf(v.idleMinutes, IDLE_MINUTES, 5),
     maskExports: flag(v.maskExports, true),
     name: typeof v.name === 'string' ? v.name.slice(0, MAX_DEVICE_NAME) : '',
-    check: c && typeof c.at === 'number' && typeof c.ok === 'boolean' && typeof c.builtAt === 'string' ? c : null,
   }
 }
 

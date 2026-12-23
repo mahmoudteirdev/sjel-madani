@@ -24,7 +24,7 @@ test('household page: everyone in the house, the person and their relatives firs
   await expect(first.nth(0)).toContainText('الشخص المحدد')
   await expect(first.nth(0)).toContainText(SAJA)
   for (const [i, rel] of ['الأب', 'الأم', 'أخ', 'أخت'].entries()) await expect(first.nth(i + 1)).toContainText(rel)
-  await expect(page.getByText(/«الصلة» يستنتجها التطبيق/)).toBeVisible()
+  await expect(page.getByText(/الصلة مستنتجة من الأسماء/)).toBeVisible()
 })
 
 test('family links: sure in the house, possible elsewhere; a card opens that person; back and the breadcrumb return', async ({ ready: page }) => {

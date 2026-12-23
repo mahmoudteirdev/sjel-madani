@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
-const stat = (page: Page, label: string) => page.locator('.sm-stat', { hasText: label }).locator('.sm-stat__value')
+const stat = (page: Page, label: string) => page.locator('.sm-chip', { hasText: label }).locator('.sm-chip__count')
 
 async function openDups(page: Page) {
   await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'الإدارة' }).click()
@@ -15,7 +15,7 @@ async function openDups(page: Page) {
 
 test('duplicates: counts and reasons; a decision is saved without IDs and the pair moves to «رُوجعت»', async ({ ready: page }) => {
   await openDups(page)
-  await expect(stat(page, 'احتمال متوسط')).toHaveText('2')
+  await expect(stat(page, 'متوسط')).toHaveText('2')
   await expect(stat(page, 'رُوجعت')).toHaveText('0')
   const saja = page.locator('tbody tr', { hasText: '407 551 203' })
   await expect(saja).toContainText('الاسم بعد التطبيع + الأم + الميلاد')
@@ -50,7 +50,7 @@ test('compare: «تخطّي» opens the next pair; after the last decision the l
   await expect(page.locator('.app-page__head')).toContainText('حقل واحد مختلف')
   await page.getByRole('button', { name: 'تأكيد: نفس الشخص' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('كشف التكرار')
-  await expect(stat(page, 'احتمال متوسط')).toHaveText('1')
+  await expect(stat(page, 'متوسط')).toHaveText('1')
   await expect(stat(page, 'رُوجعت')).toHaveText('1')
 })
 

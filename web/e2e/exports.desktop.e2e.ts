@@ -32,6 +32,7 @@ test('the export log: the admin sees everyone, HR only their own, clerks have no
   await expect(rows.nth(0)).toContainText(ACCOUNTS.admin.name)
   await expect(rows.nth(1)).toContainText(ACCOUNTS.hr.name)
   await expect(rows.nth(1)).toContainText('هوية مخفية')
+  await expect(page.locator('.sm-toast')).toHaveCount(0) // a toast fading out has no fixed contrast to check
   for (const theme of ['light', 'dark']) {
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -67,8 +68,9 @@ test('the duplicates report and the access log', async ({ ready: page }) => {
   expect(report[1][1]).toBeTruthy()
 
   await tab('سجل الاطلاع').click()
-  await expect(page.locator('.admin-log tbody tr')).toHaveCount(1)
-  await expect(page.locator('.admin-log tbody tr')).toContainText('تصدير')
+  // The report, and before it the records shown on the page, which the server logs by itself.
+  await expect(page.locator('.admin-log tbody tr')).toHaveCount(2)
+  await expect(page.locator('.admin-log tbody tr').first()).toContainText('تصدير')
   const log = await exportList(page, 'تصدير السجل')
   expect(log[0]).toEqual(['الوقت', 'المستخدم', 'العملية', 'السجل أو الاستعلام', 'الهوية'])
   expect(log[1][3]).toContain('كشف التكرار: احتمال عالٍ')

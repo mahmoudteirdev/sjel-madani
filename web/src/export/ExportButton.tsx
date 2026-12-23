@@ -1,6 +1,6 @@
 // The export button and its dialog (Phase 2, task 6): how many records, the format, the fields, and whether the ID is
 // masked. The rows are read only when the user confirms. Shown to roles that may export.
-import { CircleAlert, Download, Info, X } from 'lucide-react'
+import { DownloadSimpleIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useCan, useUser } from '../auth/session.ts'
 import { records } from '../ui/format.ts'
@@ -8,7 +8,7 @@ import { useDevice } from '../ui/settings.ts'
 import { toast } from '../ui/toast.ts'
 import { buildTable, exportFile, limitProblem, type Field, type Format } from './export.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 interface Props<T> {
   /** The dialog's title: «تصدير نتائج البحث». */
@@ -32,7 +32,7 @@ export function ExportButton<T>(p: Props<T>) {
   if (!can('export') || p.count === 0) return null
   return (
     <>
-      <button type="button" className="sm-btn sm-btn--sm" onClick={() => setOpen(true)}><Download size={14} {...ic} />{p.text ?? 'تصدير'}</button>
+      <button type="button" className="sm-btn sm-btn--sm" onClick={() => setOpen(true)}><DownloadSimpleIcon size={14} {...ic} />{p.text ?? 'تصدير'}</button>
       {open && <ExportDialog {...p} onClose={() => setOpen(false)} />}
     </>
   )
@@ -74,11 +74,11 @@ function ExportDialog<T>({ title, label, about, count, fields, load, alwaysMaske
     <dialog ref={ref} className="sm-panel export-dialog" aria-labelledby={`${base}-t`} onClose={onClose}>
       <div className="export-dialog__head">
         <h2 id={`${base}-t`} className="heading" style={{ margin: 0, flex: 1 }}>{title}</h2>
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="إغلاق" onClick={close}><X size={16} {...ic} /></button>
+        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="إغلاق" onClick={close}><XIcon size={16} {...ic} /></button>
       </div>
       <div className="export-dialog__body">
-        <div className="export-dialog__count"><Info size={18} {...ic} /><span className="body-sm"><b>{records(count)}</b> · {about}</span></div>
-        {problem && <div role="alert" className="bulk-note bulk-note--danger"><CircleAlert size={16} {...ic} /><span>{problem}</span></div>}
+        <span className="body-sm"><b>{records(count)}</b> · {about}</span>
+        {problem && <div role="alert" className="bulk-note bulk-note--danger"><WarningCircleIcon size={16} {...ic} /><span>{problem}</span></div>}
         <div className="export-dialog__group">
           <span className="sm-field__label">الصيغة</span>
           <div className="sm-seg" role="group" aria-label="الصيغة" style={{ alignSelf: 'flex-start' }}>
@@ -104,13 +104,13 @@ function ExportDialog<T>({ title, label, about, count, fields, load, alwaysMaske
           </div>
           {!alwaysMasked && <button type="button" className="sm-switch" role="switch" aria-checked={masked} aria-label="إخفاء جزء من الهوية" onClick={() => setMasked(m => !m)} />}
         </div>
-        {error && <div role="alert" className="bulk-note bulk-note--danger"><CircleAlert size={16} {...ic} /><span>{error}</span></div>}
+        {error && <div role="alert" className="bulk-note bulk-note--danger"><WarningCircleIcon size={16} {...ic} /><span>{error}</span></div>}
       </div>
       <div className="export-dialog__foot">
         <span className="caption" style={{ color: 'var(--ink-muted)', flex: '1 1 180px' }}>تُسجَّل هذه العملية في سجل الاطلاع باسمك.</span>
         <button type="button" className="sm-btn sm-btn--ghost" onClick={close}>إلغاء</button>
         <button type="button" className="sm-btn sm-btn--primary" disabled={busy || problem !== null} aria-busy={busy} onClick={run}>
-          <Download size={16} {...ic} />{busy ? 'جارٍ تجهيز الملف…' : `تصدير ${records(count)}`}
+          {busy ? 'جارٍ تجهيز الملف…' : `تصدير ${records(count)}`}
         </button>
       </div>
     </dialog>

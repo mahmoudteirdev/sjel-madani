@@ -1,0 +1,1 @@
+ALTER TABLE "app"."log" ADD COLUMN "seen" boolean DEFAULT false NOT NULL;

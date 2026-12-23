@@ -2,16 +2,16 @@
 // the name are always included; the ID is masked by default; clerks cannot export, HR up to 500 records, the admin up
 // to 50,000 per file. exportFile() is the only way a file leaves the app: it checks the role's limit and writes the
 // access log first (a description of the file, never the file itself).
-import type { Role } from '../auth/accounts.ts'
-import { auditFile, signedIn } from '../auth/audit.ts'
-import { maskId, type FileFormat } from '../auth/log.ts'
+import { exportLimit, type Role } from '../auth/accounts.ts'
+import { maskId, type FileFormat } from '../auth/entry.ts'
+import { signedIn } from '../auth/session.ts'
+import { db } from '../db/client.ts'
 import type { EmployeeRow, LinkStatus, PersonRow } from '../db/protocol.ts'
 import { count, records } from '../ui/format.ts'
 
 export type Format = Exclude<FileFormat, 'print'>
 
-/** The most records a role may export in one file (0: none). */
-export const exportLimit = (role: Role) => (role === 'admin' ? 50_000 : role === 'hr' ? 500 : 0)
+export { exportLimit }
 
 /** Why this many records cannot be exported, or null when they can. */
 export function limitProblem(role: Role, n: number): string | null {
@@ -99,7 +99,7 @@ export async function exportFile({ label, about, table, format, masked }: Export
   if (problem) throw new Error(problem)
   const blob = format === 'csv' ? new Blob([toCsv(table)], { type: 'text/csv;charset=utf-8' }) : await toXlsx(table)
   const name = fileName(label, format)
-  await auditFile('export', `${about} · ${records(n)}`, { name, count: n, format, masked })
+  await db.log('export', `${about} · ${records(n)}`, { name, count: n, format, masked })
   download(blob, name)
   return name
 }

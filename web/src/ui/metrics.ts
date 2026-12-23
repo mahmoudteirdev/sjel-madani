@@ -59,7 +59,7 @@ const KIND_TEXT: Record<Kind, string> = { id: 'رقم الهوية', 1: 'الا�
 export const kindText = (k: Kind) => KIND_TEXT[k]
 export const REASONS: [Reason, string][] = [
   ['typo', 'خطأ إملائي محتمل («هل تقصد» وجد بديلًا)'],
-  ['id', 'رقم هوية غير موجود في الفهرس'],
+  ['id', 'رقم هوية غير موجود في السجل'],
   ['strict', 'المطابقة الحرفية كانت مفعّلة'],
   ['none', 'لا سجل بالاسم'],
 ]

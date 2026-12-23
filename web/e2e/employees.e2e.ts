@@ -17,7 +17,7 @@ async function searchEmployees(page: Page, query: string) {
 test('find an employee by number, check the link, and move between the employee and the citizen', async ({ ready: page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await searchEmployees(page, 'E-١٢٠٩٤') // prefix and Arabic digits are accepted
-  await expect(page.locator('.sm-toolbar__count')).toContainText(/موظف واحد ·/)
+  await expect(page.locator('.sm-toolbar__count')).toContainText('موظف واحد')
   await page.getByRole('button', { name: 'سجى ناجي محمد ابو طير' }).click()
   await expect(drawer(page)).toContainText('مرتبط')
   await expect(drawer(page)).toContainText('الاسم الأول مطابق')
@@ -31,7 +31,7 @@ test('find an employee by number, check the link, and move between the employee 
   await page.getByRole('button', { name: 'سجى ناجي محمد ابو طير' }).click()
   await page.getByRole('button', { name: 'ملف الموظف' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'دليل الموظفين' })).toBeAttached()
-  await expect(page.locator('.sm-toolbar__count')).toContainText(/موظف واحد ·/)
+  await expect(page.locator('.sm-toolbar__count')).toContainText('موظف واحد')
 
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: 'سجل المواطنين' })).toBeAttached()
@@ -39,12 +39,12 @@ test('find an employee by number, check the link, and move between the employee 
 
 test('the «غير مرتبط» filter lists only unlinked employees, each with its reason', async ({ ready: page }) => {
   await searchEmployees(page, '')
-  await expect(page.locator('.sm-toolbar__count')).toContainText(/143 موظفًا ·/)
+  await expect(page.locator('.sm-toolbar__count')).toContainText('143 موظفًا')
   const chip = page.getByRole('button', { name: /غير مرتبط/ })
   await expect(chip).toContainText('30')
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.sm-toolbar__count')).toContainText(/30 موظفًا ·/)
+  await expect(page.locator('.sm-toolbar__count')).toContainText('30 موظفًا')
   const rows = page.locator('tbody tr, .results-card')
   await expect(rows).toHaveCount(30)
   for (const row of await rows.all()) await expect(row).toContainText('غير مرتبط')
@@ -59,7 +59,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`axe: employees screen and card pass WCAG 2.2 AA (${theme})`, async ({ ready: page }) => {
     if (theme === 'dark') await page.getByRole('button', { name: 'تبديل المظهر' }).first().click()
     await searchEmployees(page, '')
-    await expect(page.locator('.sm-toolbar__count')).toContainText(/143 موظفًا ·/)
+    await expect(page.locator('.sm-toolbar__count')).toContainText('143 موظفًا')
     const axe = async (label: string) => {
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(r.violations.map(v => `${label}: ${v.id} ×${v.nodes.length} ${v.nodes[0].target.join(' ')}`)).toEqual([])

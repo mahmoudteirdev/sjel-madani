@@ -1,10 +1,11 @@
 // «الإدارة» (Phase 2, task 2), for the admin only: users, roles and the access log. «كشف التكرار» and
 // «مؤشرات النجاح» are tabs of the same area.
-import { Check, CircleAlert, ShieldAlert, UserPlus, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { adminUpdate, createUser, listUsers, ROLE_TEXT, ROLES, type PublicUser, type Role } from '../auth/accounts.ts'
-import { ACTION_TEXT, idHash, KEEP_DAYS, readLog, recentAlerts, type Action, type Entry } from '../auth/log.ts'
+import { CheckIcon, ShieldWarningIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { ROLE_TEXT, ROLES, type PublicUser, type Role } from '../auth/accounts.ts'
+import { ACTION_TEXT, KEEP_DAYS, type Action, type Entry } from '../auth/entry.ts'
 import { useUser } from '../auth/session.ts'
+import { db } from '../db/client.ts'
 import { count } from '../ui/format.ts'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { toast } from '../ui/toast.ts'
@@ -12,7 +13,7 @@ import { usePrefs, useTableClass } from '../ui/settings.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { exportLimit, type Field as ExportField } from '../export/export.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 export type AdminTab = 'users' | 'roles' | 'log' | 'dups' | 'metrics'
 const TABS: [AdminTab, string][] = [['users', 'المستخدمون'], ['roles', 'الأدوار والصلاحيات'], ['log', 'سجل الاطلاع'], ['dups', 'كشف التكرار'], ['metrics', 'مؤشرات النجاح']]
@@ -31,10 +32,7 @@ export function AdminTabs({ current, onTab }: { current: AdminTab; onTab: (t: Ad
 export function Admin({ tab, tabs, onSelfChange }: { tab: 'users' | 'roles' | 'log'; tabs: ReactNode; onSelfChange: (u: PublicUser) => void }) {
   return (
     <main className="app-page family-page">
-      <div className="app-page__head" style={{ flexWrap: 'wrap' }}>
-        <h1 className="title-lg" style={{ margin: 0 }}>الإدارة</h1>
-        <span className="body-sm" style={{ color: 'var(--ink-muted)', flex: 1 }}>المستخدمون، الأدوار، وسجل الاطلاع · للمدير فقط</span>
-      </div>
+      <h1 className="title-lg results-head" style={{ margin: 0 }}>الإدارة</h1>
       {tabs}
       {tab === 'users' ? <Users onSelfChange={onSelfChange} /> : tab === 'roles' ? <Roles /> : <Log />}
     </main>
@@ -45,24 +43,27 @@ export function Admin({ tab, tabs, onSelfChange }: { tab: 'users' | 'roles' | 'l
 
 const timeText = (t: number) => new Date(t).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 
-function status(u: PublicUser, now = Date.now()): { text: string; kind: 'success' | 'danger' | 'warning' | '' } {
+function status(u: PublicUser, now = Date.now()): { text: string; kind: 'danger' | 'warning' | '' } {
   if (u.locked) return { text: u.locked.reason === 'unusual' ? 'مقفل · نشاط غير معتاد' : 'مقفل', kind: 'danger' }
   if (u.lockedUntil && u.lockedUntil > now) return { text: 'مقفل مؤقتًا', kind: 'warning' }
   if (u.mustChange && u.lastLogin === null) return { text: 'بانتظار أول دخول', kind: '' }
-  return { text: 'نشط', kind: 'success' }
+  return { text: 'نشط', kind: '' }
 }
 
 type UserFilter = 'all' | 'active' | 'locked'
 
 function Users({ onSelfChange }: { onSelfChange: (u: PublicUser) => void }) {
   const me = useUser()
-  const [users, setUsers] = useState(listUsers)
+  const [users, setUsers] = useState<PublicUser[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const [filter, setFilter] = useState<UserFilter>('all')
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  useEffect(() => { db.users().then(setUsers, (e: Error) => setFailed(e.message)) }, [])
+  if (!users) return failed ? <Empty title="تعذّر عرض المستخدمين" text={failed} /> : <span className="sm-skel" style={{ width: 240 }} />
   const locked = users.filter(u => u.locked).length
   const shown = users.filter(u => filter === 'all' || (filter === 'locked') === (u.locked !== null))
   const saved = (u: PublicUser, text: string) => {
-    setUsers(listUsers())
+    setUsers(users.some(x => x.id === u.id) ? users.map(x => (x.id === u.id ? u : x)) : [...users, u])
     setEditing(null)
     if (u.id === me.id) onSelfChange(u)
     toast({ kind: 'success', title: text, text: u.name })
@@ -79,7 +80,7 @@ function Users({ onSelfChange }: { onSelfChange: (u: PublicUser) => void }) {
             {chip('all', 'الكل', users.length)}{chip('active', 'نشط', users.length - locked)}{chip('locked', 'مقفل', locked)}
           </div>
           <span style={{ flex: 1 }} />
-          <button type="button" className="sm-btn sm-btn--primary sm-btn--sm" onClick={() => setEditing('new')}><UserPlus size={14} {...ic} />إضافة مستخدم</button>
+          <button type="button" className="sm-btn sm-btn--primary sm-btn--sm" onClick={() => setEditing('new')}>إضافة مستخدم</button>
         </div>
         <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
           <table className="sm-table admin-table">
@@ -91,13 +92,12 @@ function Users({ onSelfChange }: { onSelfChange: (u: PublicUser) => void }) {
                   <tr key={u.id} aria-selected={editing === u.id} onClick={() => setEditing(u.id)}>
                     <td>
                       <span className="admin-user">
-                        <span className="sm-avatar" aria-hidden="true">{u.name.trim()[0]}</span>
                         <span><b>{u.name}</b>{u.id === me.id && <span className="caption" style={{ color: 'var(--ink-subtle)' }}> (أنت)</span>}<br /><span className="sm-mono caption">{u.username}</span></span>
                       </span>
                     </td>
                     <td>{ROLE_TEXT[u.role]}</td>
                     <td>{u.lastLogin ? <span className="sm-num">{timeText(u.lastLogin)}</span> : <span style={{ color: 'var(--ink-subtle)' }}>لم يدخل بعد</span>}</td>
-                    <td><span className={`sm-badge${s.kind ? ` sm-badge--${s.kind}` : ''}`}>{s.text}</span></td>
+                    <td>{s.kind ? <span className={`sm-badge sm-badge--${s.kind}`}>{s.text}</span> : s.text}</td>
                     <td className="sm-col-actions">
                       <button type="button" className="sm-btn sm-btn--ghost sm-btn--sm" aria-label={`تعديل ${u.name}`} onClick={e => { e.stopPropagation(); setEditing(u.id) }}>تعديل</button>
                     </td>
@@ -130,7 +130,7 @@ const RoleSelect = ({ value, onChange }: { value: Role; onChange: (r: Role) => v
   </select></span>
 )
 
-const Error = ({ text }: { text: string | null }) => text ? <span className="sm-field__error" role="alert"><CircleAlert size={12} {...ic} />{text}</span> : null
+const Error = ({ text }: { text: string | null }) => text ? <span className="sm-field__error" role="alert"><WarningCircleIcon size={12} {...ic} />{text}</span> : null
 
 function NewUser({ onCancel, onSaved }: { onCancel: () => void; onSaved: (u: PublicUser) => void }) {
   const [name, setName] = useState('')
@@ -140,7 +140,7 @@ function NewUser({ onCancel, onSaved }: { onCancel: () => void; onSaved: (u: Pub
   const [error, setError] = useState<string | null>(null)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    try { onSaved(await createUser({ name, username, role, password, mustChange: true })) } catch (x) { setError((x as Error).message) }
+    try { onSaved(await db.createUser({ name, username, role, password })) } catch (x) { setError((x as Error).message) }
   }
   return (
     <form className="sm-panel admin-edit" aria-labelledby="new-user-t" onSubmit={submit} noValidate>
@@ -153,7 +153,7 @@ function NewUser({ onCancel, onSaved }: { onCancel: () => void; onSaved: (u: Pub
         <Error text={error} />
       </div>
       <div className="admin-edit__foot">
-        <button type="submit" className="sm-btn sm-btn--primary"><Check size={16} {...ic} />إضافة</button>
+        <button type="submit" className="sm-btn sm-btn--primary">إضافة</button>
         <button type="button" className="sm-btn sm-btn--ghost" onClick={onCancel}>إلغاء</button>
       </div>
     </form>
@@ -167,9 +167,9 @@ function EditUser({ user, onCancel, onSaved }: { user: PublicUser; onCancel: () 
   const [note, setNote] = useState(user.note)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const run = async (patch: Parameters<typeof adminUpdate>[2], text: string) => {
+  const run = async (patch: Parameters<typeof db.updateUser>[1], text: string) => {
     setError(null)
-    try { onSaved(await adminUpdate(me.id, user.id, patch), text) } catch (x) { setError((x as Error).message) }
+    try { onSaved(await db.updateUser(user.id, patch), text) } catch (x) { setError((x as Error).message) }
   }
   const submit = (e: FormEvent) => { e.preventDefault(); void run({ name, role, note }, 'تم حفظ التغييرات') }
   return (
@@ -180,7 +180,7 @@ function EditUser({ user, onCancel, onSaved }: { user: PublicUser; onCancel: () 
       </div>
       <div className="sm-panel__body admin-edit__body">
         {user.locked?.reason === 'unusual' && (
-          <div className="auth-notice auth-notice--warning" role="note"><ShieldAlert size={16} {...ic} /><span>قُفل تلقائيًا بعد نشاط غير معتاد. راجع سجل الاطلاع قبل فتحه.</span></div>
+          <div className="auth-notice auth-notice--warning" role="note"><ShieldWarningIcon size={16} {...ic} /><span>قُفل تلقائيًا بعد نشاط غير معتاد. راجع سجل الاطلاع قبل فتحه.</span></div>
         )}
         <Field label="الاسم الكامل"><span className="sm-input"><input value={name} onChange={e => setName(e.target.value)} /></span></Field>
         <Field label="الدور"><RoleSelect value={role} onChange={setRole} /></Field>
@@ -199,7 +199,7 @@ function EditUser({ user, onCancel, onSaved }: { user: PublicUser; onCancel: () 
         <Error text={error} />
       </div>
       <div className="admin-edit__foot">
-        <button type="submit" className="sm-btn sm-btn--primary"><Check size={16} {...ic} />حفظ التغييرات</button>
+        <button type="submit" className="sm-btn sm-btn--primary">حفظ التغييرات</button>
         <button type="button" className="sm-btn sm-btn--ghost" onClick={onCancel}>إلغاء</button>
       </div>
     </form>
@@ -220,10 +220,9 @@ const GRID: [string, ReactNode, ReactNode, ReactNode][] = [
   ['تصدير القوائم وسجل التصدير', false, `حتى ${count(exportLimit('hr'))} سجل`, `حتى ${count(exportLimit('admin'))} سجل`],
   ['كشف التكرار ومؤشرات النجاح', false, false, true],
   ['المستخدمون وسجل الاطلاع', false, false, true],
-  ['استيراد الفهرس وتحديثه', false, false, true],
 ]
-const mark = (v: ReactNode) => v === true ? <><Check size={16} {...ic} className="admin-yes" /><span className="app-sr">مسموح</span></>
-  : v === false ? <><X size={16} {...ic} className="admin-no" /><span className="app-sr">غير مسموح</span></> : v
+const mark = (v: ReactNode) => v === true ? <><CheckIcon size={16} {...ic} className="admin-yes" /><span className="app-sr">مسموح</span></>
+  : v === false ? <><XIcon size={16} {...ic} className="admin-no" /><span className="app-sr">غير مسموح</span></> : v
 
 function Roles() {
   return (
@@ -234,9 +233,6 @@ function Roles() {
           <tbody>{GRID.map(([label, ...cells]) => <tr key={label}><td>{label}</td>{cells.map((c, i) => <td key={i}>{mark(c)}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <p className="caption" style={{ margin: 0, padding: 'var(--space-3) var(--space-4)', color: 'var(--ink-subtle)' }}>
-        الأدوار ثابتة. استخدام تطبيق الهاتف في الخطوة 7.
-      </p>
     </section>
   )
 }
@@ -253,30 +249,37 @@ const logFields: ExportField<Entry>[] = [
   { key: 'text', label: 'السجل أو الاستعلام', columns: [{ label: 'السجل أو الاستعلام', value: e => e.text }] },
   { key: 'id', label: 'الهوية (مخفية)', columns: [{ label: 'الهوية', value: e => e.idMask }] },
 ]
-const BADGE: Record<Action, string> = { search: '', view: 'sm-badge--info', copy: 'sm-badge--accent', print: '', export: 'sm-badge--warning', alert: 'sm-badge--danger' }
+// Only what an admin should notice stands out: data leaving the app, and alerts.
+const BADGE: Partial<Record<Action, string>> = { export: 'sm-badge--warning', alert: 'sm-badge--danger' }
 
 function Log() {
   const { pageSize } = usePrefs()
   const tableClass = useTableClass()
-  const users = useMemo(() => listUsers(), [])
+  const [users, setUsers] = useState<PublicUser[]>([])
   const [day, setDay] = useState(() => dayStart(Date.now()))
   const [user, setUser] = useState('')
   const [action, setAction] = useState<Action | ''>('')
   const [id, setId] = useState('')
   const [rows, setRows] = useState<Entry[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const [alerts, setAlerts] = useState<Entry[]>([])
   const [page, setPage] = useState(0)
   const digits = id.replace(/\s/g, '')
   const idValid = digits === '' || /^\d{9}$/.test(digits)
 
-  useEffect(() => { recentAlerts().then(setAlerts, () => {}) }, [])
+  useEffect(() => {
+    db.users().then(setUsers, () => {})
+    db.alerts().then(setAlerts, () => {})
+  }, [])
   useEffect(() => {
     if (!idValid) return
     let live = true
-    ;(async () => {
-      const r = await readLog({ day, user: user || undefined, action: action || undefined, idHash: digits ? await idHash(digits) : undefined })
-      if (live) { setRows(r); setPage(0) }
-    })().catch(() => { if (live) setRows([]) })
+    const end = new Date(day)
+    end.setDate(end.getDate() + 1)
+    db.wholeLog({ from: day, to: end.getTime(), user: user || undefined, action: action || undefined, id: digits || undefined }).then(
+      r => { if (live) { setRows(r); setFailed(null); setPage(0) } },
+      (e: Error) => { if (live) { setRows(null); setFailed(e.message) } },
+    )
     return () => { live = false }
   }, [day, user, action, digits, idValid])
 
@@ -285,7 +288,7 @@ function Log() {
     <>
       {alerts.slice(0, 3).map(a => (
         <div key={a.seq} className="auth-notice auth-notice--danger" role="alert">
-          <ShieldAlert size={16} {...ic} />
+          <ShieldWarningIcon size={16} {...ic} />
           <span><b>نشاط غير معتاد:</b> {a.userName} — {a.text} <span className="sm-num">{timeText(a.t)}</span></span>
         </div>
       ))}
@@ -328,8 +331,10 @@ function Log() {
             />
           )}
         </div>
-        {rows && rows.length === 0 ? (
-          <Empty icon={<ShieldAlert size={28} {...ic} />} title="لا عمليات" text="لا توجد عمليات تطابق هذا التصفية في هذا اليوم." />
+        {failed ? (
+          <Empty title="تعذّر عرض السجل" text={failed} />
+        ) : rows && rows.length === 0 ? (
+          <Empty title="لا عمليات" text="لا توجد عمليات تطابق هذا التصفية في هذا اليوم." />
         ) : (
           <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
             <table className={`${tableClass} admin-table admin-log`}>
@@ -339,7 +344,7 @@ function Log() {
                   <tr key={e.seq}>
                     <td><span className="sm-num">{clock(e.t)}</span></td>
                     <td>{e.userName}</td>
-                    <td><span className={`sm-badge ${BADGE[e.action]}`}>{ACTION_TEXT[e.action]}</span></td>
+                    <td>{BADGE[e.action] ? <span className={`sm-badge ${BADGE[e.action]}`}>{ACTION_TEXT[e.action]}</span> : ACTION_TEXT[e.action]}</td>
                     <td className="admin-log__text">{e.text}</td>
                     <td>{e.idMask ? <span className="sm-mono">{e.idMask}</span> : <span style={{ color: 'var(--ink-subtle)' }}>—</span>}</td>
                   </tr>
@@ -350,7 +355,7 @@ function Log() {
         )}
         {rows && rows.length > pageSize && <Pager total={rows.length} page={page} onPage={setPage} />}
         <p className="caption" style={{ margin: 0, padding: 'var(--space-3) var(--space-4)', color: 'var(--ink-subtle)' }}>
-          السجل للقراءة فقط ولا يمكن حذفه من التطبيق. يُحفظ {count(KEEP_DAYS)} يومًا على هذا الجهاز، والهويات فيه مخفية جزئيًا.
+          السجل للقراءة فقط ولا يمكن حذفه من التطبيق. يُحفظ {count(KEEP_DAYS)} يومًا، والهويات فيه مخفية جزئيًا.
         </p>
       </section>
     </>

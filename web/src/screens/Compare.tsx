@@ -1,22 +1,20 @@
 // «مقارنة سجلين» (Phase 2, task 11): two records field by field. Opened from «كشف التكرار» (with the review
 // buttons) or from the search results with two people selected (to tell two people with the same name apart).
-import { ArrowLeftRight, Check, Info, X } from 'lucide-react'
+import { ArrowsLeftRightIcon, CheckIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { db } from '../db/client.ts'
-import type { PersonRow, Status } from '../db/protocol.ts'
+import type { PersonRow } from '../db/protocol.ts'
 import { IdText } from '../ui/IdText.tsx'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty } from '../ui/Pager.tsx'
 import { decisionText, fieldMatch, loadReviews, pairHash, saveReview, type Decision, type Review } from '../ui/reviews.ts'
 import { toast } from '../ui/toast.ts'
-import { audit } from '../auth/audit.ts'
 import { useCan, useUser } from '../auth/session.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 interface Props {
-  status: Status | null
   a: number
   b: number
   /** 'dups': from «كشف التكرار», with the review buttons. 'results': from the search results. */
@@ -49,23 +47,20 @@ function fields(n: number, same: boolean): string {
 type Loaded = { people: [PersonRow, PersonRow]; hash: string; review: Review | null } | { missing: true } | { error: string }
 
 export function Compare(p: Props) {
-  const ready = p.status?.ready === true
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const user = useUser()
   const can = useCan()
 
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.people([p.a, p.b]).then(async ps => {
       if (ps.length !== 2) { if (live) setLoaded({ missing: true }); return }
       const hash = await pairHash(ps[0].id, ps[1].id)
       if (!live) return
       setLoaded({ people: [ps[0], ps[1]], hash, review: loadReviews()[hash] ?? null })
-      for (const x of ps) audit('view', `${[x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') || 'سجل بلا اسم'} · مقارنة`, x.id)
     }, (e: Error) => { if (live) setLoaded({ error: e.message }) })
     return () => { live = false }
-  }, [p.a, p.b, ready])
+  }, [p.a, p.b])
 
   const decide = (d: Decision) => {
     if (!loaded || !('hash' in loaded)) return
@@ -74,7 +69,7 @@ export function Compare(p: Props) {
     p.onDone()
   }
 
-  const error = loaded && 'error' in loaded ? loaded.error : p.status && !ready ? 'الفهرس المحلي غير جاهز.' : null
+  const error = loaded && 'error' in loaded ? loaded.error : null
   const pair = loaded && 'people' in loaded ? loaded.people : null
   const rows = pair ? FIELDS.filter(f => can('employees') || f.label !== 'الربط الوظيفي').map(f => {
     const [x, y] = [f.value(pair[0]), f.value(pair[1])]
@@ -86,7 +81,7 @@ export function Compare(p: Props) {
   const head = (label: string, x: PersonRow) => (
     <th scope="col" className="cmp-head">
       <span className="caption" style={{ color: 'var(--ink-subtle)' }}>{label}</span>
-      <span style={{ fontSize: 15 }}>{[x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') || <Missing />}</span>
+      <span style={{ fontSize: 'var(--text-md)' }}>{[x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') || <Missing />}</span>
       <span className="sm-idcell"><IdText id={x.id} /><CopyButton id={x.id} /></span>
     </th>
   )
@@ -99,9 +94,9 @@ export function Compare(p: Props) {
         <span aria-current="page">مقارنة</span>
       </nav>
       {error ? (
-        <Empty icon={<Info size={28} {...ic} />} title="تعذّر عرض الصفحة" text={error} />
+        <Empty title="تعذّر عرض الصفحة" text={error} />
       ) : loaded && 'missing' in loaded ? (
-        <Empty icon={<Info size={28} {...ic} />} title="أحد السجلين غير موجود في الفهرس" text="ربما تغيّر الفهرس منذ فتح الصفحة." />
+        <Empty title="أحد السجلين غير موجود في السجل" text="ربما تغيّرت بيانات السجل منذ فتح الصفحة." />
       ) : (
         <>
           <div className="app-page__head">
@@ -125,9 +120,9 @@ export function Compare(p: Props) {
                       <th scope="row" className="cmp-label">{r.label}</th>
                       <td className="cmp-value">{r.x ?? <Missing />}</td>
                       <td className="cmp-mid">
-                        {r.kind === 'same' ? <span className="cmp-same" role="img" aria-label="متطابق"><Check size={16} {...ic} /></span>
-                          : r.kind === 'normalized' ? <span className="cmp-norm caption"><ArrowLeftRight size={14} {...ic} /><span className="cmp-phone-sr">بعد التطبيع</span></span>
-                          : r.kind === 'different' ? <span className="cmp-different" role="img" aria-label="مختلف"><X size={16} {...ic} /></span>
+                        {r.kind === 'same' ? <span className="cmp-same" role="img" aria-label="متطابق"><CheckIcon size={16} {...ic} /></span>
+                          : r.kind === 'normalized' ? <span className="cmp-norm caption"><ArrowsLeftRightIcon size={14} {...ic} /><span className="cmp-phone-sr">بعد التطبيع</span></span>
+                          : r.kind === 'different' ? <span className="cmp-different" role="img" aria-label="مختلف"><XIcon size={16} {...ic} /></span>
                           : <span className="caption" style={{ color: 'var(--ink-subtle)' }}>غير مسجّل</span>}
                       </td>
                       <td className="cmp-value">{r.y ?? <Missing />}</td>
@@ -141,18 +136,12 @@ export function Compare(p: Props) {
           )}
           {p.from === 'dups' && pair && loaded && 'hash' in loaded && (
             <div className="cmp-actions">
-              <button type="button" className="sm-btn sm-btn--danger" onClick={() => decide('same')}><Check size={16} {...ic} />تأكيد: نفس الشخص</button>
-              <button type="button" className="sm-btn" onClick={() => decide('different')}><X size={16} {...ic} />ليسا نفس الشخص</button>
+              <button type="button" className="sm-btn sm-btn--danger" onClick={() => decide('same')}>تأكيد: نفس الشخص</button>
+              <button type="button" className="sm-btn" onClick={() => decide('different')}>ليسا نفس الشخص</button>
               <button type="button" className="sm-btn sm-btn--ghost" onClick={p.onDone}>تخطّي</button>
               <span style={{ flex: 1 }} />
-              <span className="caption" style={{ color: 'var(--ink-subtle)' }}>
-                {loaded.review ? <>القرار السابق: <b>{decisionText(loaded.review.d)}</b>. </> : null}
-                القرار يُحفظ على هذا الجهاز، ويُربط باسم المستخدم عند إضافة إدارة المستخدمين.
-              </span>
+              {loaded.review && <span className="caption" style={{ color: 'var(--ink-subtle)' }}>القرار السابق: <b>{decisionText(loaded.review.d)}</b></span>}
             </div>
-          )}
-          {p.from === 'results' && (
-            <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>للتمييز بين شخصين بنفس الاسم. المراجعة وحفظ القرار من «كشف التكرار».</p>
           )}
         </>
       )}

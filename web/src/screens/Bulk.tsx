@@ -1,22 +1,21 @@
 // Bulk ID search (Phase 2, task 10): 1 enter the list (paste, or a CSV / text file), check it,
 // 2 match it against the local index and review every line, 3 export what the filter shows.
 // The list lives in App state only: never in the URL, the history state or the logs.
-import { Check, CircleAlert, CircleCheck, CircleX, ClipboardPaste, Copy, Pencil, Search, TriangleAlert, Upload } from 'lucide-react'
+import { CheckIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { usePrefs, useTableClass } from '../ui/settings.ts'
-import type { PersonRow, Status } from '../db/protocol.ts'
+import type { PersonRow } from '../db/protocol.ts'
 import { BULK_MAX, check, parseIds, parseSheet, problemText, type Entry } from '../search/bulk.ts'
 import { count } from '../ui/format.ts'
 import { IdText } from '../ui/IdText.tsx'
 import { Missing } from '../ui/Missing.tsx'
 import { Pager } from '../ui/Pager.tsx'
-import { audit } from '../auth/audit.ts'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { personFields, type Field } from '../export/export.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 /** Checked before reading: a list of 5,000 IDs is far smaller, even with other columns. */
 const FILE_MAX = 10 * 1024 ** 2
@@ -30,7 +29,6 @@ export interface BulkInput {
 }
 
 interface Props {
-  status: Status | null
   step: 'input' | 'results'
   input: BulkInput
   onInput: (input: BulkInput) => void
@@ -48,16 +46,12 @@ export function Bulk(p: Props) {
     <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1200, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
       <div className="results-head" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'var(--space-3)' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>البحث الجماعي</h1>
-        <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>
-          {p.step === 'results'
-            ? <>{p.input.source && <>{p.input.source} · </>}{ids(checked.entries.length)}</>
-            : 'طابق قائمة أرقام هوية مع السجل دفعة واحدة'}
-        </span>
+        {p.step === 'results' && <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>{p.input.source && <>{p.input.source} · </>}{ids(checked.entries.length)}</span>}
       </div>
       <Steps step={p.step} onInput={() => p.onStep('input')} />
       {p.step === 'input'
         ? <InputStep {...p} checked={checked} />
-        : <ResultsStep entries={checked.entries} unique={checked.unique} ready={p.status?.ready === true}
+        : <ResultsStep entries={checked.entries} unique={checked.unique}
             onCorrect={line => { p.onInput({ ...p.input, focusLine: line }); p.onStep('input') }} />}
     </main>
   )
@@ -66,7 +60,7 @@ export function Bulk(p: Props) {
 function Steps({ step, onInput }: { step: 'input' | 'results'; onInput: () => void }) {
   const dot = (n: ReactNode, on: boolean, done = false) => (
     <span aria-hidden="true" style={{
-      width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600,
+      width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 'var(--text-xs)', fontWeight: 600,
       background: done ? 'var(--success)' : on ? 'var(--primary)' : 'var(--surface-sunken)',
       color: done || on ? 'var(--on-primary)' : 'var(--ink-subtle)',
     }}>{n}</span>
@@ -77,7 +71,7 @@ function Steps({ step, onInput }: { step: 'input' | 'results'; onInput: () => vo
       <li aria-current={step === 'input' ? 'step' : undefined}>
         {step === 'input'
           ? <>{dot(1, true)}{label('إدخال القائمة', true)}</>
-          : <button type="button" className="bulk-steps__back" onClick={onInput}>{dot(<Check size={14} {...ic} />, false, true)}{label('إدخال القائمة', false)}<span className="sm-sr"> (مكتمل، للعودة والتعديل)</span></button>}
+          : <button type="button" className="bulk-steps__back" onClick={onInput}>{dot(<CheckIcon size={14} {...ic} />, false, true)}{label('إدخال القائمة', false)}<span className="sm-sr"> (مكتمل، للعودة والتعديل)</span></button>}
       </li>
       <li aria-current={step === 'results' ? 'step' : undefined}>{dot(2, step === 'results')}{label('المطابقة والمراجعة', step === 'results')}</li>
       <li>{dot(3, false)}{label('التصدير', false)}</li>
@@ -92,7 +86,6 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
   const [fileError, setFileError] = useState<string | null>(null)
   const over = checked.entries.length > BULK_MAX
   const firstBad = checked.entries.find(e => e.problem)
-  const ready = p.status?.ready === true
 
   // Back from «تصحيح»: select the line to correct.
   const { focusLine } = input
@@ -131,14 +124,14 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
       <section className="sm-panel" aria-label="القائمة" style={{ flex: '3 1 480px', padding: 'var(--space-5)', gap: 'var(--space-3)' }}>
         <div className="sm-seg" role="group" aria-label="طريقة الإدخال" style={{ alignSelf: 'flex-start' }}>
           <button type="button" aria-pressed={!input.source} onClick={() => { p.onInput({ ...input, source: null, focusLine: null }); area.current?.focus() }}>
-            <ClipboardPaste size={14} {...ic} />لصق
+            لصق
           </button>
           <button type="button" aria-pressed={!!input.source} onClick={() => fileRef.current?.click()}>
-            <Upload size={14} {...ic} />رفع ملف Excel أو CSV
+            رفع ملف Excel أو CSV
           </button>
         </div>
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,text/csv,text/plain" hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
-        {fileError && <div role="alert" className="bulk-note bulk-note--danger"><CircleAlert size={16} {...ic} /><span>{fileError}</span></div>}
+        {fileError && <div role="alert" className="bulk-note bulk-note--danger"><WarningCircleIcon size={16} {...ic} /><span>{fileError}</span></div>}
         {input.source && <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>من الملف: <b>{input.source}</b> (عمود أرقام الهوية فقط)</span>}
         <label className="sm-field">
           <span className="sm-field__label">أرقام الهوية، رقم في كل سطر</span>
@@ -165,11 +158,11 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
         </dl>
         {over ? (
           <div role="alert" className="bulk-note bulk-note--danger">
-            <CircleAlert size={16} {...ic} /><span>القائمة فيها {ids(checked.entries.length)}، والحد {count(BULK_MAX)} في المرة. قسّمها إلى أكثر من دفعة.</span>
+            <WarningCircleIcon size={16} {...ic} /><span>القائمة فيها {ids(checked.entries.length)}، والحد {count(BULK_MAX)} في المرة. قسّمها إلى أكثر من دفعة.</span>
           </div>
         ) : firstBad?.problem && (
           <div role="status" className="bulk-note bulk-note--danger">
-            <CircleAlert size={16} {...ic} />
+            <WarningCircleIcon size={16} {...ic} />
             <span>سطر {firstBad.line}: <span className="sm-mono">{firstBad.raw}</span> {firstBad.problem.kind === 'length' && 'فيه '}{problemText(firstBad.problem)}{checked.invalid > 1 && <> (أول خطأ من <span className="sm-num">{count(checked.invalid)}</span>)</>}. تُستبعد الأرقام الخاطئة من المطابقة وتظهر في النتائج لتصحيحها.</span>
           </div>
         )}
@@ -177,12 +170,11 @@ function InputStep(p: Props & { checked: ReturnType<typeof check> }) {
           type="button"
           className="sm-btn sm-btn--primary sm-btn--lg"
           style={{ marginTop: 'auto' }}
-          disabled={!ready || over || checked.unique.length === 0}
+          disabled={over || checked.unique.length === 0}
           onClick={() => p.onStep('results')}
         >
-          <Search size={16} {...ic} />{checked.unique.length ? <>مطابقة {ids(checked.unique.length)}{unique(checked.unique.length)}</> : 'مطابقة'}
+          {checked.unique.length ? <>مطابقة {ids(checked.unique.length)}{unique(checked.unique.length)}</> : 'مطابقة'}
         </button>
-        {!ready && <span className="caption" style={{ color: 'var(--ink-subtle)' }}>الفهرس المحلي غير جاهز: استورده من الرئيسية أولًا.</span>}
       </aside>
     </div>
   )
@@ -196,7 +188,7 @@ type Line = { entry: Entry; kind: Kind; person: PersonRow | null }
 const KIND_TEXT: Record<Kind, string> = { matched: 'مطابق', missing: 'غير موجود', invalid: 'صيغة خاطئة', dup: 'مكرر' }
 const problemNote = ({ entry, kind }: Line) => kind === 'invalid' ? problemText(entry.problem!)
   : kind === 'dup' ? `مكرر مع السطر ${entry.dupOf}`
-  : kind === 'missing' ? 'لا سجل بهذا الرقم · ربما بعد آخر تحديث للفهرس' : null
+  : kind === 'missing' ? 'لا سجل بهذا الرقم · ربما أُضيف بعد آخر تحديث للبيانات' : null
 
 // The list as entered (line, number, status), then the registry's fields without a second ID column.
 const [, ...registryFields] = personFields<Line>(l => l.person)
@@ -207,13 +199,13 @@ const exportFields: Field<Line>[] = [
 ]
 
 const BADGE: Record<Kind, ReactNode> = {
-  matched: <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />مطابق</span>,
-  missing: <span className="sm-badge sm-badge--danger"><CircleX size={12} {...ic} />غير موجود</span>,
-  invalid: <span className="sm-badge sm-badge--warning"><TriangleAlert size={12} {...ic} />صيغة خاطئة</span>,
-  dup: <span className="sm-badge sm-badge--info"><Copy size={12} {...ic} />مكرر</span>,
+  matched: 'مطابق',
+  missing: <span className="sm-badge sm-badge--danger">غير موجود</span>,
+  invalid: <span className="sm-badge sm-badge--warning">صيغة خاطئة</span>,
+  dup: <span className="sm-badge sm-badge--info">مكرر</span>,
 }
 
-function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; unique: string[]; ready: boolean; onCorrect: (line: number) => void }) {
+function ResultsStep({ entries, unique, onCorrect }: { entries: Entry[]; unique: string[]; onCorrect: (line: number) => void }) {
   const [found, setFound] = useState<{ ids: string[]; byId: Map<string, PersonRow> } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { pageSize } = usePrefs()
@@ -223,19 +215,16 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
   const tableRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.lookupIds(unique).then(
       r => {
         if (!live) return
         setFound({ ids: unique, byId: new Map(r.people.map(x => [x.id, x])) })
-        // One entry for the whole list (never one per ID): the count asked and the count found.
-        audit('search', `بحث جماعي: ${ids(unique.length)} · ${count(r.people.length)} مطابق`)
       },
       (e: Error) => { if (live) setError(e.message) },
     )
     return () => { live = false }
-  }, [unique, ready])
+  }, [unique])
 
   const current = found?.ids === unique ? found : null
   const lines: Line[] = useMemo(() => current ? entries.map(entry => {
@@ -250,12 +239,12 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
   const pageLines = shown.slice(page * pageSize, (page + 1) * pageSize)
 
   if (error) {
-    return <div className="sm-empty" role="alert"><span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span><div className="sm-empty__title">تعذّرت المطابقة</div><div className="sm-empty__text">{error}</div></div>
+    return <div className="sm-empty" role="alert"><div className="sm-empty__title">تعذّرت المطابقة</div><div className="sm-empty__text">{error}</div></div>
   }
 
-  const stat = (k: Kind, label: string, icon: ReactNode, tone: string) => (
+  const stat = (k: Kind, label: string) => (
     <div className="sm-stat">
-      <div className="sm-stat__head"><span className="sm-stat__icon" style={{ background: `var(--${tone}-soft)`, color: `var(--${tone}-text)` }}>{icon}</span>{label}</div>
+      <div className="sm-stat__head">{label}</div>
       <div className="sm-stat__value">{current ? count(counts[k]) : <span className="sm-skel" style={{ width: 60 }} />}</div>
     </div>
   )
@@ -267,11 +256,11 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
 
   return (
     <>
-      <div className="bulk-stats" aria-busy={!current}>
-        {stat('matched', 'مطابق', <CircleCheck size={16} {...ic} />, 'success')}
-        {stat('missing', 'غير موجود', <CircleX size={16} {...ic} />, 'danger')}
-        {stat('invalid', 'صيغة خاطئة', <TriangleAlert size={16} {...ic} />, 'warning')}
-        {stat('dup', 'مكرر', <Copy size={16} {...ic} />, 'info')}
+      <div className="sm-panel stat-strip" aria-busy={!current}>
+        {stat('matched', 'مطابق')}
+        {stat('missing', 'غير موجود')}
+        {stat('invalid', 'صيغة خاطئة')}
+        {stat('dup', 'مكرر')}
       </div>
 
       <div ref={tableRef} className="sm-tablewrap" style={{ scrollMarginTop: 'var(--space-4)' }}>
@@ -326,7 +315,6 @@ function ResultsStep({ entries, unique, ready, onCorrect }: { entries: Entry[]; 
           }} />
         )}
       </div>
-      <p className="caption" style={{ color: 'var(--ink-subtle)', margin: 0 }}>النتائج بترتيب القائمة الأصلية. «تصحيح» يعيدك إلى السطر في القائمة.</p>
       <div className="sm-sr" aria-live="polite">
         {current ? `اكتملت المطابقة: ${count(counts.matched)} مطابق، و${count(lines.length - counts.matched)} يحتاج مراجعة.` : ''}
       </div>
@@ -354,7 +342,7 @@ function Row({ line, onCorrect }: { line: Line; onCorrect: (line: number) => voi
       <td>
         {(kind === 'invalid' || kind === 'missing') && (
           <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" onClick={() => onCorrect(entry.line)}>
-            <Pencil size={14} {...ic} />تصحيح<span className="sm-sr"> السطر {entry.line}</span>
+            تصحيح<span className="sm-sr"> السطر {entry.line}</span>
           </button>
         )}
       </td>

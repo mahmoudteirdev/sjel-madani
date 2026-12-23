@@ -1,10 +1,10 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات (عددها من الإعدادات).
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
-import { BadgeCheck, CircleAlert, GitCompare, ListChecks, MapPinned, Search, SearchX, TriangleAlert, X } from 'lucide-react'
+import { WarningIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX } from '../db/query.ts'
-import type { FindResponse, GovCount, PersonRow, Place, Status } from '../db/protocol.ts'
+import type { FindResponse, GovCount, IndexStats, PersonRow, Place } from '../db/protocol.ts'
 import { isIdQuery, queryParts } from '../search/search.ts'
 import { count, isStale, resultNoun, results } from '../ui/format.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
@@ -18,11 +18,11 @@ import { setPrefs, shownId, useDevice, usePrefs, useTableClass } from '../ui/set
 import { useMedia } from '../ui/useMedia.ts'
 import { PersonDrawer, type PersonPage } from './PersonDrawer.tsx'
 import { useCan } from '../auth/session.ts'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { personFields } from '../export/export.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 /**
  * تصفية بمحافظة: gov null = غير مسجّلة. place: an area (and hood) inside it, from the geo explorer; label names
@@ -35,7 +35,7 @@ const exportFields = personFields<PersonRow>(p => p)
 const PHONE = '(max-width: 640px)'
 
 interface Props {
-  status: Status | null
+  stats: IndexStats | null
   query: string
   smart: boolean
   filter: GovFilter | null
@@ -46,7 +46,6 @@ interface Props {
   onChange: (patch: { smart?: boolean; filter?: GovFilter | null; page?: number }) => void
   /** firstView: الصفحة الأولى دون تصفية، أي بحث جديد يُسجَّل في «عمليات البحث الأخيرة». */
   onResult: (r: FindResponse, query: string, smart: boolean, firstView: boolean) => void
-  onHome: () => void
   /** A person's card was opened (for «مؤشرات النجاح»). */
   onOpened: () => void
   /** Opens an employee (by employee number) in the employees directory. */
@@ -73,9 +72,9 @@ export function Results(p: Props) {
   const { pageSize, density, suggest } = usePrefs()
   const tableClass = useTableClass()
   const { staleDays } = useDevice()
-  const ready = p.status?.ready === true
   const place = useMemo(() => filter?.place ? { area: filter.place.area, hood: filter.place.hood } : undefined, [filter])
-  const key = `${query}|${smart}|${filter ? String(filter.gov) : '*'}|${place ? `${place.area}/${place.hood}` : ''}|${page}`
+  const [attempt, setAttempt] = useState(0)
+  const key = `${attempt}|${query}|${smart}|${filter ? String(filter.gov) : '*'}|${place ? `${place.area}/${place.hood}` : ''}|${page}`
   // A place filter stays when the query or the matching mode changes; a governorate chip does not.
   const keep = filter?.place ? filter : null
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -86,7 +85,7 @@ export function Results(p: Props) {
   const { onResult } = p
 
   useEffect(() => {
-    if (!query || !ready) return
+    if (!query) return
     let live = true
     const firstView = !filter && page === 0
     db.find(query, { smart, offset: page * pageSize, limit: pageSize, gov: filter?.gov, place }).then(
@@ -94,20 +93,20 @@ export function Results(p: Props) {
       (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
     )
     return () => { live = false }
-  }, [key, query, smart, filter, place, page, pageSize, ready, onResult])
+  }, [key, query, smart, filter, place, page, pageSize, onResult])
 
   // توزيع المحافظات مرة لكل استعلام (الشاشة يُعاد إنشاؤها عند تغيّر الاستعلام أو الوضع).
   const inPlace = keep !== null
   useEffect(() => {
-    if (!query || !ready || inPlace) return
+    if (!query || inPlace) return
     let live = true
     db.govCounts(query, smart).then(c => { if (live) setCounts(c) }, () => {})
     return () => { live = false }
-  }, [query, smart, ready, inPlace])
+  }, [query, smart, inPlace, attempt])
 
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
-  const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
+  const failed = current && 'error' in current ? current.error : null
 
   // Up to two people picked for «مقارنة»; kept across pages and filters of the same search.
   const [picked, setPicked] = useState<{ rid: number; name: string }[]>([])
@@ -137,18 +136,18 @@ export function Results(p: Props) {
   }
 
   return (
-    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      {p.status?.ready && isStale(p.status.builtAt, staleDays) && (
-        // Issue #3 (step 10): results from an old index say so, with the date and a way to update.
+    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+      {p.stats && isStale(p.stats.builtAt, staleDays) && (
+        // Issue #3 (step 10): results from old data say so, with the date.
         <div role="status" className="results-stale">
-          <TriangleAlert size={16} {...ic} />
-          <span style={{ flex: 1 }}>الفهرس قديم · آخر تحديث <span className="sm-mono">{p.status.builtAt.slice(0, 10)}</span></span>
-          <button type="button" className="sm-btn sm-btn--sm" onClick={p.onHome}>تحديث</button>
+          <WarningIcon size={16} {...ic} />
+          <span style={{ flex: 1 }}>بيانات السجل قديمة · آخر تحديث <span className="sm-mono">{p.stats.builtAt.slice(0, 10)}</span></span>
         </div>
       )}
-      <div className="results-head" style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)' }}>
-        <h1 className="title-lg" style={{ margin: 0 }}>سجل المواطنين</h1>
-        <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>نتائج البحث</span>
+      <div className="page-head">
+        <h1 className="title-lg results-head">سجل المواطنين</h1>
+        <button type="button" className="sm-btn sm-btn--sm" onClick={p.onGeo}>المستكشف الجغرافي</button>
+        {can('bulk') && <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}>بحث جماعي بقائمة هويات</button>}
       </div>
 
       <SearchBar
@@ -158,17 +157,10 @@ export function Results(p: Props) {
         smart={smart}
         onSmartChange={s => p.onChange({ smart: s, filter: keep, page: 0 })}
         onSubmit={q => p.onSearch(q, smart, keep)}
-        disabled={!ready}
       />
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-4)' }}>
-        <span className="caption" style={{ color: 'var(--ink-subtle)', flex: '1 1 240px' }}>
-          {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
-        </span>
-        <button type="button" className="sm-btn sm-btn--sm" onClick={p.onGeo}><MapPinned size={14} {...ic} />المستكشف الجغرافي</button>
-        {can('bulk') && <button type="button" className="sm-btn sm-btn--sm" onClick={p.onBulk}><ListChecks size={14} {...ic} />بحث جماعي بقائمة هويات</button>}
-      </div>
 
-      {query && (
+      {/* How the query was read. With results, the highlighted names already show it. */}
+      {query && res?.total === 0 && (
         <div className="sm-search__parse">
           {isIdQuery(query)
             ? <span className="sm-parse">رقم الهوية يبدأ بـ <b className="sm-mono">{shownId(query.replace(/\s/g, ''))}</b></span>
@@ -181,7 +173,7 @@ export function Results(p: Props) {
           <span className="sm-chip sm-chip--filter">
             المنطقة: <b>{filter.place.label}</b>
             <button type="button" className="sm-chip__x" aria-label="إزالة فلتر المنطقة" onClick={() => p.onChange({ filter: null, page: 0 })}>
-              <X size={12} {...ic} />
+              <XIcon size={12} {...ic} />
             </button>
           </span>
         </div>
@@ -190,7 +182,7 @@ export function Results(p: Props) {
           <span className="sm-chip sm-chip--filter">
             المحافظة: <b>{govLabel(counts?.find(c => c.gov === filter.gov), filter.gov)}</b>
             <button type="button" className="sm-chip__x" aria-label="إزالة فلتر المحافظة" onClick={() => p.onChange({ filter: null, page: 0 })}>
-              <X size={12} {...ic} />
+              <XIcon size={12} {...ic} />
             </button>
           </span>
         </div>
@@ -212,17 +204,13 @@ export function Results(p: Props) {
       <div ref={tableRef} className="sm-tablewrap results-split__main" style={{ scrollMarginTop: 'var(--space-4)' }}>
         {!query ? (
           filter?.place
-            ? <Empty icon={<Search size={22} {...ic} />} title={<>البحث في {filter.place.label}</>} text="اكتب الاسم أو رقم الهوية في شريط البحث أعلاه، وتظهر النتائج من هذه المنطقة فقط." />
-            : <Empty icon={<Search size={22} {...ic} />} title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
+            ? <Empty title={<>البحث في {filter.place.label}</>} text="اكتب الاسم أو رقم الهوية في شريط البحث أعلاه، وتظهر النتائج من هذه المنطقة فقط." />
+            : <Empty title="ابدأ البحث" text="اكتب الاسم (من جزء إلى أربعة أجزاء) أو رقم الهوية في شريط البحث أعلاه." />
         ) : failed ? (
           <div className="sm-empty" role="alert">
-            <span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span>
-            <div className="sm-empty__title">تعذّر فتح قاعدة البيانات</div>
-            <div className="sm-empty__text">{failed} أعد المحاولة، أو افتح لوحة الفهرس المحلي في الرئيسية.</div>
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-              <button type="button" className="sm-btn sm-btn--primary" onClick={() => location.reload()}>إعادة المحاولة</button>
-              <button type="button" className="sm-btn" onClick={p.onHome}>الفهرس المحلي</button>
-            </div>
+            <div className="sm-empty__title">تعذّر البحث</div>
+            <div className="sm-empty__text">{failed}</div>
+            <button type="button" className="sm-btn sm-btn--primary" onClick={() => setAttempt(n => n + 1)}>إعادة المحاولة</button>
           </div>
         ) : res && res.total === 0 ? (
           <NoResults query={query} smart={smart} suggestion={suggest ? res.suggestion : null} scope={keep} onSearch={p.onSearch} onSmart={() => p.onChange({ smart: true, filter: keep, page: 0 })} />
@@ -231,7 +219,7 @@ export function Results(p: Props) {
             <div className="sm-toolbar" style={{ flexWrap: 'wrap' }}>
               <span className="sm-toolbar__count">
                 {res ? (
-                  <>{res.total > 2 ? <><b>{count(res.total)}</b> {resultNoun(res.total)}</> : results(res.total)} · <b className="sm-num">{Math.round(res.ms)} ms</b></>
+                  <>{res.total > 2 ? <><b>{count(res.total)}</b> {resultNoun(res.total)}</> : results(res.total)}</>
                 ) : <span className="sm-skel" style={{ width: 120 }} />}
               </span>
               <span style={{ flex: 1 }} />
@@ -258,7 +246,7 @@ export function Results(p: Props) {
                   {picked.length === 1 ? <>تم تحديد <b>{picked[0].name}</b>. حدّد شخصًا آخر للمقارنة.</> : <>تم تحديد شخصين للمقارنة.</>}
                 </span>
                 <button type="button" className="sm-btn sm-btn--sm sm-btn--primary" disabled={picked.length !== 2} onClick={() => p.onCompare(picked[0].rid, picked[1].rid)}>
-                  <GitCompare size={14} {...ic} />مقارنة
+                  مقارنة
                 </button>
                 <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" onClick={() => setPicked([])}>إلغاء التحديد</button>
               </div>
@@ -347,7 +335,7 @@ function PickBox({ row, picked, pickDisabled, onPick }: Pick<ItemProps, 'row' | 
   )
 }
 
-const badge = <span className="sm-badge sm-badge--accent"><BadgeCheck size={12} {...ic} />موظف</span>
+const badge = <span className="sm-badge sm-badge--accent">موظف</span>
 /** «موظف» shows employment, so only to roles that may see the employees directory (and can be switched off). */
 function Employee() {
   const can = useCan()
@@ -414,7 +402,6 @@ function NoResults({ query, smart, suggestion, scope, onSearch, onSmart }: {
   }, [offerSmart, query, scope])
   return (
     <Empty
-      icon={<SearchX size={22} {...ic} />}
       title={<>لا توجد نتائج لـ «{id && privacy ? shownId(query) : query}»</>}
       text={suggestion || (offerSmart && smartTotal !== 0) ? undefined : scope?.place
         ? `لا نتائج داخل ${scope.place.label}. أزل فلتر المنطقة للبحث في كل السجل.`

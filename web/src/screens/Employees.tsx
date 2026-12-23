@@ -1,10 +1,9 @@
 // Employees directory (Phase 2, task 3): search by name, employee number or national ID; link status
 // with the civil registry; the «غير مرتبط» filter; table on desktop, cards on phones; employee drawer.
-import { CircleAlert, SearchX, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
-import type { EmployeeRow, EmployeesResponse, IndexStats, Status } from '../db/protocol.ts'
+import type { EmployeeRow, EmployeesResponse, IndexStats } from '../db/protocol.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { count, employeesCount } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
@@ -14,15 +13,12 @@ import { SearchBar } from '../ui/SearchBar.tsx'
 import { useMedia } from '../ui/useMedia.ts'
 import { useRowSelection } from '../ui/useRowSelection.ts'
 import { EmployeeDrawer, LinkBadge } from './EmployeeDrawer.tsx'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { employeeFields } from '../export/export.ts'
 import { isIdQuery } from '../search/search.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
-
 interface Props {
-  status: Status | null
   stats: IndexStats | null
   query: string
   smart: boolean
@@ -32,7 +28,6 @@ interface Props {
   onChange: (patch: { smart?: boolean; unlinked?: boolean; page?: number }) => void
   /** Opens a citizen (by national ID) in the citizens results. */
   onOpenPerson: (id: string) => void
-  onHome: () => void
   /** Opens this employee's card once the results arrive (from the command palette). */
   openRid?: number
 }
@@ -41,8 +36,8 @@ type Loaded = { key: string; r: EmployeesResponse } | { key: string; error: stri
 
 export function Employees(p: Props) {
   const { query, smart, unlinked, page } = p
-  const ready = p.status?.ready === true
-  const key = `${query}|${smart}|${unlinked}|${page}`
+  const [attempt, setAttempt] = useState(0)
+  const key = `${attempt}|${query}|${smart}|${unlinked}|${page}`
   const { pageSize } = usePrefs()
   const tableClass = useTableClass()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -50,18 +45,17 @@ export function Employees(p: Props) {
   const phone = useMedia('(max-width: 640px)')
 
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.findEmployees(query, { smart, unlinked, offset: page * pageSize, limit: pageSize }).then(
       r => { if (live) setLoaded({ key, r }) },
       (e: Error) => { if (live) setLoaded({ key, error: e.message }) },
     )
     return () => { live = false }
-  }, [key, query, smart, unlinked, page, pageSize, ready])
+  }, [key, query, smart, unlinked, page, pageSize])
 
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
-  const failed = current && 'error' in current ? current.error : p.status && !p.status.ready ? 'الفهرس المحلي غير جاهز.' : null
+  const failed = current && 'error' in current ? current.error : null
   const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.rows.length ?? 0, res && p.openRid !== undefined ? res.rows.findIndex(r => r.rid === p.openRid) : -1)
 
   // A page that came back through the browser history can be past the end once the rows per page changed.
@@ -74,7 +68,7 @@ export function Employees(p: Props) {
   }
 
   return (
-    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+    <main className="app-page" style={{ flex: 1, width: '100%', maxWidth: 1440, margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
       <div className="results-head" style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
         <h1 className="title-lg" style={{ margin: 0 }}>دليل الموظفين</h1>
         {p.stats && (
@@ -91,20 +85,15 @@ export function Employees(p: Props) {
         smart={smart}
         onSmartChange={s => p.onChange({ smart: s, page: 0 })}
         onSubmit={q => p.onSearch(q, smart)}
-        disabled={!ready}
         label="بحث بالاسم أو الرقم الوظيفي أو رقم الهوية"
-        placeholder="الاسم، الرقم الوظيفي، أو رقم الهوية"
+        placeholder="الاسم أو الرقم"
         validate={() => null}
       />
-      <span className="caption" style={{ color: 'var(--ink-subtle)' }}>
-        {smart ? 'مطابقة ذكية: تتجاهل اختلاف الهمزات والتاء المربوطة والياء.' : 'مطابقة حرفية: تطابق الكتابة كما هي حرفًا بحرف.'}
-        {' '}الأرقام تطابق الرقم الوظيفي كاملًا، أو بداية رقم الهوية من خمسة أرقام.
-      </span>
 
       {res && (unlinked || res.unlinked > 0) && (
         <div className="sm-chips" role="group" aria-label="الفلاتر">
-          <button type="button" className="sm-chip" aria-pressed={unlinked} onClick={() => p.onChange({ unlinked: !unlinked, page: 0 })}>
-            <TriangleAlert size={14} {...ic} />غير مرتبط<span className="sm-chip__count">{count(res.unlinked)}</span>
+          <button type="button" className="sm-chip" title="لم يُعثر على سجل مدني يطابق رقم الهوية والاسم الأول" aria-pressed={unlinked} onClick={() => p.onChange({ unlinked: !unlinked, page: 0 })}>
+            غير مرتبط<span className="sm-chip__count">{count(res.unlinked)}</span>
           </button>
         </div>
       )}
@@ -113,25 +102,20 @@ export function Employees(p: Props) {
         <div ref={tableRef} className="sm-tablewrap results-split__main" style={{ scrollMarginTop: 'var(--space-4)' }}>
           {failed ? (
             <div className="sm-empty" role="alert">
-              <span className="sm-empty__icon" style={{ color: 'var(--danger)' }}><CircleAlert size={22} {...ic} /></span>
-              <div className="sm-empty__title">تعذّر فتح قاعدة البيانات</div>
-              <div className="sm-empty__text">{failed} أعد المحاولة، أو افتح لوحة الفهرس المحلي في الرئيسية.</div>
-              <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <button type="button" className="sm-btn sm-btn--primary" onClick={() => location.reload()}>إعادة المحاولة</button>
-                <button type="button" className="sm-btn" onClick={p.onHome}>الفهرس المحلي</button>
-              </div>
+              <div className="sm-empty__title">تعذّر البحث</div>
+              <div className="sm-empty__text">{failed}</div>
+              <button type="button" className="sm-btn sm-btn--primary" onClick={() => setAttempt(n => n + 1)}>إعادة المحاولة</button>
             </div>
           ) : res && res.total === 0 ? (
             <Empty
-              icon={<SearchX size={22} {...ic} />}
               title={query ? <>لا يوجد موظفون لـ «{isIdQuery(query) ? shownId(query.replace(/\s/g, '')) : query}»</> : 'لا يوجد موظفون'}
-              text="جرّب الاسم الأول والعائلة فقط، أو الرقم الوظيفي كاملًا."
+              text="جرّب الاسم الأول والعائلة فقط، أو الرقم الوظيفي كاملًا، أو أول خمسة أرقام من الهوية."
             />
           ) : (
             <>
               <div className="sm-toolbar">
                 <span className="sm-toolbar__count">
-                  {res ? <>{employeesCount(res.total)} · <b className="sm-num">{Math.round(res.ms)} ms</b></> : <span className="sm-skel" style={{ width: 120 }} />}
+                  {res ? employeesCount(res.total) : <span className="sm-skel" style={{ width: 120 }} />}
                 </span>
                 <span style={{ flex: 1 }} />
                 {res && (
@@ -198,9 +182,6 @@ export function Employees(p: Props) {
           </>
         )}
       </div>
-      <p className="caption" style={{ color: 'var(--ink-subtle)', margin: 0 }}>
-        «غير مرتبط»: لم يُعثر على سجل مدني يطابق رقم الهوية والاسم الأول؛ يحتاج مراجعة من شؤون الموظفين.
-      </p>
       <div className="sm-sr" aria-live="polite">{res ? employeesCount(res.total) : ''}</div>
     </main>
   )

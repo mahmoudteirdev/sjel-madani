@@ -1,6 +1,6 @@
 // End-to-end tests (step 5): the production build served by `vite preview`, on the fictional
-// demo index only (never real data). Each test starts with empty browser storage and imports
-// the demo index through the real file picker.
+// demo server only (server/demo.ts, never real data or a real database). Each test starts with empty browser storage
+// and a fresh server.
 import { defineConfig, devices } from '@playwright/test'
 
 const PORT = 5183
@@ -9,8 +9,7 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.ts',
   fullyParallel: true,
-  // Each test runs its own Chrome and imports the index; the default (half the cores, 6 here)
-  // overloaded this machine and made tests time out, and 4 also finished sooner.
+  // Each test runs its own Chrome; the default (half the cores, 6 here) overloaded this machine.
   workers: 4,
   reporter: 'list',
   use: {

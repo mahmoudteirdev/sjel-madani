@@ -1,27 +1,27 @@
 // Command palette (Phase 2, task 7): Ctrl K (⌘K) from any screen. Finds citizens and employees as
 // you type, jumps between screens, runs commands. Empty: recent searches (already stored on the
 // device; the palette stores nothing new), navigation and commands. «G C» / «G E» jump directly.
-import { Briefcase, ChartColumn, Clock, CopyCheck, EyeOff, FolderOutput, LayoutDashboard, List, ListChecks, MapPinned, Moon, Search, Settings as SettingsIcon, User, UserCog, Users, WandSparkles } from 'lucide-react'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import type { EmployeesResponse, FindResponse } from '../db/protocol.ts'
 import { highlightParts, normalize, validate } from '../search/search.ts'
 import { setPrefs, shownId, usePrefs } from '../ui/settings.ts'
 import { age, ago, count, employeesCount, results } from '../ui/format.ts'
+import { toast } from '../ui/toast.ts'
 import type { NameParts } from '../ui/OpenName.tsx'
 import type { Recent } from '../ui/recent.ts'
 import type { Screen } from '../ui/TopBar.tsx'
 import { canSee } from '../auth/accounts.ts'
 import { useUser } from '../auth/session.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 const ALL_SHOWN = 5 // rows per group when the scope is «الكل»
 
 interface Props {
   open: boolean
   onOpen: () => void
   onClose: () => void
-  ready: boolean
   smart: boolean
   recent: Recent[]
   onSearch: (query: string, smart: boolean) => void
@@ -82,7 +82,7 @@ export function Palette(p: Props) {
 }
 
 type Scope = 'all' | 'people' | 'employees' | 'commands'
-type Item = { key: string; icon: ReactNode; accent?: boolean; main: ReactNode; sub?: ReactNode; end?: ReactNode; run: () => void }
+type Item = { key: string; main: ReactNode; sub?: ReactNode; end?: ReactNode; run: () => void }
 type Group = { label: ReactNode; items: Item[] }
 type Data = { q: string; people: FindResponse | null; emps: EmployeesResponse | null }
 
@@ -100,40 +100,52 @@ function Body(p: Props) {
   const prefs = usePrefs()
 
   useEffect(() => {
-    if (!query || !p.ready) return
+    if (!query) return
     let live = true
     const t = setTimeout(() => {
       Promise.all([
-        validate(query) ? null : db.find(query, { smart: p.smart }),
-        emps ? db.findEmployees(query, { smart: p.smart }) : null,
+        validate(query) ? null : db.glance(query, p.smart),
+        emps ? db.glanceEmployees(query, p.smart) : null,
       ]).then(([people, emps]) => { if (live) setData({ q: query, people: people && !people.error ? people : null, emps }) }, () => {})
-    }, 120)
+    }, 250)
     return () => { live = false; clearTimeout(t) }
-  }, [query, p.ready, p.smart, emps])
+  }, [query, p.smart, emps])
 
   const close = (then: () => void) => { p.onClose(); then() }
+  // The list holds only a part of each record: the rest is asked for when one is picked, unless the palette closes first.
+  const [opening, setOpening] = useState(false)
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  const pick = <T,>(get: Promise<T | null>, then: (r: T) => void) => {
+    if (opening) return
+    setOpening(true)
+    get.then(
+      r => { if (here.current) close(() => { if (r) then(r) }) },
+      (e: Error) => { if (here.current) { setOpening(false); toast({ kind: 'danger', title: 'تعذّر فتح البطاقة', text: e.message }) } },
+    )
+  }
   const shown = query ? data : null
   const peopleTotal = shown?.people?.total ?? 0
   const empTotal = shown?.emps?.total ?? 0
 
   const nav: Item[] = [
-    { key: 'home', icon: <LayoutDashboard size={15} {...ic} />, main: 'الرئيسية', run: () => close(() => p.onNavigate('home')) },
-    { key: 'people', icon: <Users size={15} {...ic} />, main: 'المواطنون', end: kbd('G', 'C'), run: () => close(() => p.onNavigate('results')) },
-    { key: 'employees', icon: <Briefcase size={15} {...ic} />, main: 'دليل الموظفين', end: kbd('G', 'E'), run: () => close(() => p.onNavigate('employees')) },
-    { key: 'bulk', icon: <ListChecks size={15} {...ic} />, main: 'البحث الجماعي', run: () => close(() => p.onNavigate('bulk')) },
-    { key: 'geo', icon: <MapPinned size={15} {...ic} />, main: 'المستكشف الجغرافي', run: () => close(() => p.onNavigate('geo')) },
-    { key: 'exports', icon: <FolderOutput size={15} {...ic} />, main: 'سجل التصدير', run: () => close(() => p.onNavigate('exports')) },
-    { key: 'dups', icon: <CopyCheck size={15} {...ic} />, main: 'كشف التكرار', run: () => close(() => p.onNavigate('dups')) },
-    { key: 'metrics', icon: <ChartColumn size={15} {...ic} />, main: 'مؤشرات النجاح', run: () => close(() => p.onNavigate('metrics')) },
-    { key: 'admin', icon: <UserCog size={15} {...ic} />, main: 'الإدارة: المستخدمون وسجل الاطلاع', run: () => close(() => p.onNavigate('admin')) },
-    { key: 'settings', icon: <SettingsIcon size={15} {...ic} />, main: 'الإعدادات', run: () => close(() => p.onNavigate('settings')) },
+    { key: 'home', main: 'الرئيسية', run: () => close(() => p.onNavigate('home')) },
+    { key: 'people', main: 'المواطنون', end: kbd('G', 'C'), run: () => close(() => p.onNavigate('results')) },
+    { key: 'employees', main: 'دليل الموظفين', end: kbd('G', 'E'), run: () => close(() => p.onNavigate('employees')) },
+    { key: 'bulk', main: 'البحث الجماعي', run: () => close(() => p.onNavigate('bulk')) },
+    { key: 'geo', main: 'المستكشف الجغرافي', run: () => close(() => p.onNavigate('geo')) },
+    { key: 'exports', main: 'سجل التصدير', run: () => close(() => p.onNavigate('exports')) },
+    { key: 'dups', main: 'كشف التكرار', run: () => close(() => p.onNavigate('dups')) },
+    { key: 'metrics', main: 'مؤشرات النجاح', run: () => close(() => p.onNavigate('metrics')) },
+    { key: 'admin', main: 'الإدارة: المستخدمون وسجل الاطلاع', run: () => close(() => p.onNavigate('admin')) },
+    { key: 'settings', main: 'الإعدادات', run: () => close(() => p.onNavigate('settings')) },
   ].filter(n => canSee(role, (n.key === 'people' ? 'results' : n.key) as Screen))
   const commands: Item[] = [
-    { key: 'theme', icon: <Moon size={15} {...ic} />, main: 'تبديل المظهر (فاتح / داكن)', run: () => close(p.onToggleTheme) },
-    { key: 'privacy', icon: <EyeOff size={15} {...ic} />, main: prefs.privacy ? 'إيقاف وضع الخصوصية' : 'تشغيل وضع الخصوصية', run: () => close(() => setPrefs({ privacy: !prefs.privacy })) },
+    { key: 'theme', main: 'تبديل المظهر (فاتح / داكن)', run: () => close(p.onToggleTheme) },
+    { key: 'privacy', main: prefs.privacy ? 'إيقاف وضع الخصوصية' : 'تشغيل وضع الخصوصية', run: () => close(() => setPrefs({ privacy: !prefs.privacy })) },
   ]
   const showAll = (): Item | null => peopleTotal > 0 && shown ? {
-    key: 'all-people', icon: <List size={15} {...ic} />, end: kbd('Ctrl', '⇧', '↵'),
+    key: 'all-people', end: kbd('Ctrl', '⇧', '↵'),
     main: <>عرض {peopleTotal === 1 ? 'النتيجة' : <>كل النتائج الـ <span className="sm-num">{count(peopleTotal)}</span></>} في جدول</>,
     run: () => close(() => p.onSearch(shown.q, p.smart)),
   } : null
@@ -145,7 +157,6 @@ function Body(p: Props) {
         label: 'عمليات البحث الأخيرة',
         items: p.recent.slice(0, ALL_SHOWN).map(r => ({
           key: `recent-${r.at}`,
-          icon: <Clock size={15} {...ic} />,
           main: r.kind === 'id' ? <span className="sm-mono">{shownId(r.q)}</span> : r.q,
           sub: <>{results(r.total)} · {ago(r.at)}</>,
           run: () => close(() => p.onSearch(r.q, r.smart)),
@@ -163,11 +174,10 @@ function Body(p: Props) {
           const place = [r.gov, r.area].filter(Boolean).join('، ')
           return {
             key: `p-${r.rid}`,
-            icon: <User size={15} {...ic} />,
             main: <Name name={r} query={shown.q} smart={p.smart} />,
             sub: <><span className="sm-mono">{shownId(r.id)}</span>{place && <> · {place}</>}{years && <> · {years}</>}</>,
             end: r.eid && emps && prefs.badge ? <span className="sm-badge sm-badge--accent">موظف</span> : undefined,
-            run: () => close(() => p.onOpenPerson(r.id, r.rid)),
+            run: () => pick(db.view(r.rid), x => p.onOpenPerson(x.id, x.rid)),
           }
         }),
       })
@@ -177,11 +187,10 @@ function Body(p: Props) {
         label: <>موظفون · <span className="sm-num">{count(empTotal)}</span></>,
         items: shown.emps.rows.slice(0, limit).map(r => ({
           key: `e-${r.rid}`,
-          icon: <Briefcase size={15} {...ic} />,
-          accent: true,
           main: <Name name={r} query={shown.q} smart={p.smart} />,
           sub: <>{[r.job, r.workplace].filter(Boolean).join(' · ')}{r.eid && <> · <span className="sm-mono">{r.eid}</span></>}</>,
-          run: () => close(() => p.onOpenEmployee(r.eid ?? r.id ?? [r.first, r.family].filter(Boolean).join(' '), r.rid)),
+          run: () => r.eid ? close(() => p.onOpenEmployee(r.eid!, r.rid))
+            : pick(db.employee(r.rid), ({ employee: e }) => p.onOpenEmployee(e.id ?? [e.first, e.family].filter(Boolean).join(' '), e.rid)),
         })),
       })
     }
@@ -190,8 +199,7 @@ function Body(p: Props) {
       const matching = [...nav, ...commands].filter(c => typeof c.main === 'string' && normalize(c.main).includes(n))
       const all = showAll()
       const emps: Item | null = empTotal > 0 && shown ? {
-        key: 'all-emps', icon: <Briefcase size={15} {...ic} />,
-        main: <>عرض {employeesCount(empTotal)} في دليل الموظفين</>,
+        key: 'all-emps', main: <>عرض {employeesCount(empTotal)} في دليل الموظفين</>,
         run: () => close(() => p.onSearchEmployees(shown.q, p.smart)),
       } : null
       const items = [all, emps, ...matching].filter((x): x is Item => x !== null)
@@ -216,12 +224,12 @@ function Body(p: Props) {
     }
   }
 
-  const loading = query !== '' && p.ready && data?.q !== query
+  const loading = query !== '' && data?.q !== query
   let i = -1
   return (
     <div className="sm-palette">
       <div className="sm-palette__input">
-        <Search size={18} {...ic} />
+        <MagnifyingGlassIcon size={18} {...ic} />
         <input
           autoFocus
           value={q}
@@ -235,7 +243,6 @@ function Body(p: Props) {
           aria-controls={`${base}-list`}
           aria-activedescendant={items.length ? optId(at) : undefined}
         />
-        {p.smart && query && <span className="sm-badge sm-badge--accent"><WandSparkles size={12} {...ic} />مطابقة ذكية</span>}
         <span className="sm-kbd">Esc</span>
       </div>
       {query && (
@@ -247,7 +254,7 @@ function Body(p: Props) {
           ))}
         </div>
       )}
-      <div className="sm-palette__list" id={`${base}-list`} role="listbox" aria-label="النتائج" aria-busy={loading}>
+      <div className="sm-palette__list" id={`${base}-list`} role="listbox" aria-label="النتائج" aria-busy={loading || opening}>
         {groups.map((g, gi) => (
           <div key={gi} role="group" aria-labelledby={`${base}-g-${gi}`}>
             <div id={`${base}-g-${gi}`} className="sm-palette__group">{g.label}</div>
@@ -264,7 +271,6 @@ function Body(p: Props) {
                   onMouseMove={() => { if (n !== at) setActive(n) }}
                   onClick={item.run}
                 >
-                  <span className="sm-cmd__icon" style={item.accent ? { background: 'var(--accent-soft)', color: 'var(--accent-text)' } : undefined}>{item.icon}</span>
                   <span className="sm-cmd__main"><span>{item.main}</span>{item.sub && <span className="sm-cmd__sub">{item.sub}</span>}</span>
                   {(item.end || n === at) && <span className="sm-cmd__end">{item.end}{n === at && !item.end && <span className="sm-kbd">↵</span>}</span>}
                 </div>
@@ -274,15 +280,13 @@ function Body(p: Props) {
         ))}
         {query && !loading && !items.length && (
           <div className="app-palette__empty">
-            {p.ready ? <>لا نتائج لـ «{query}»</> : 'الفهرس المحلي غير جاهز.'}
+            لا نتائج لـ «{query}»
           </div>
         )}
       </div>
       <div className="sm-palette__foot">
         <span>{kbd('↑', '↓')}تنقل</span>
         <span>{kbd('↵')}فتح</span>
-        <span style={{ flex: 1 }} />
-        {shown?.people && <span className="sm-num sm-ltr">{Math.round(shown.people.ms)} ms</span>}
       </div>
       <div className="sm-sr" aria-live="polite">
         {shown && !loading ? `${results(peopleTotal)} · ${employeesCount(empTotal)}` : ''}

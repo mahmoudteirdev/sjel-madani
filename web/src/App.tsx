@@ -1,17 +1,14 @@
-// App shell: screen state in the browser history (never the query in the URL), index status,
+// App shell: the session, screen state in the browser history (never the query in the URL), the registry's
 // stats, recent searches and theme.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ShieldAlert } from 'lucide-react'
-import { loadUsers, type PublicUser, type Role } from './auth/accounts.ts'
-import { audit, setAuditUser } from './auth/audit.ts'
-import { maskId, pruneLog } from './auth/log.ts'
-import { endSession, idleFor, idleMs, loadSession, startSession, touchSession, UserContext, type Session } from './auth/session.ts'
+import type { PublicUser, Role } from './auth/accounts.ts'
+import { endSession, idleFor, idleMs, loadSession, saveSession, signedIn, stopActivity, touchSession, UserContext, type Session } from './auth/session.ts'
 import { Admin, AdminTabs, type AdminTab } from './screens/Admin.tsx'
-import { ChangePassword, Lock, Login, Setup } from './screens/Auth.tsx'
+import { ChangePassword, Lock, Login } from './screens/Auth.tsx'
 import { Empty } from './ui/Pager.tsx'
-import { db } from './db/client.ts'
-import type { FindResponse, IndexStats, Status } from './db/protocol.ts'
-import { Home, type ImportState } from './screens/Home.tsx'
+import { db, whenEnded } from './db/client.ts'
+import type { FindResponse, IndexStats } from './db/protocol.ts'
+import { Home } from './screens/Home.tsx'
 import { Bulk, type BulkInput } from './screens/Bulk.tsx'
 import { Compare } from './screens/Compare.tsx'
 import { Duplicates, type DupFilter, type Pair } from './screens/Duplicates.tsx'
@@ -24,12 +21,10 @@ import { Palette } from './screens/Palette.tsx'
 import { Results, type GovFilter } from './screens/Results.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { isIdQuery } from './search/search.ts'
-import { results as resultsText } from './ui/format.ts'
 import { logOpen, logSearch } from './ui/metrics.ts'
 import { addRecent, clearRecent, loadRecent, setRecentOwner } from './ui/recent.ts'
 import { getPrefs, setPrefs, setPrefsOwner, usePrefs } from './ui/settings.ts'
 import { useMedia } from './ui/useMedia.ts'
-import { toast } from './ui/toast.ts'
 import { Toasts } from './ui/Toasts.tsx'
 import { TopBar, type Screen } from './ui/TopBar.tsx'
 import { canSee } from './auth/accounts.ts'
@@ -58,33 +53,25 @@ function permitted(v: View, role: Role) {
   return canSee(role, v.screen)
 }
 
-// Slow query (spec): one warning per tab session, above 300 ms. The first query after the page
-// loads is skipped: it reads the index from disk cold and is slow for that reason alone.
-const SLOW_MS = 300
-const SLOW_KEY = 'sjel.slowWarned'
-let finds = 0
 // «مؤشرات النجاح»: the search a card opening belongs to (query and mode, in memory only).
 const metricKey = (query: string, smart: boolean) => `${query}|${smart}`
 
 function App() {
   const [auth, setAuth] = useState<Session | null>(() => { const s = loadSession(); setPrefsOwner(s?.user.id ?? null); return s })
-  const [hasUsers, setHasUsers] = useState(() => loadUsers().length > 0)
+  // Set while the server had ended the session itself: after the password, the screens ask again for what it refused.
+  const [ended, setEnded] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   // Marks this sign-in's history entries: Back never brings up what an earlier user had open.
   const sid = useRef(auth?.sid ?? '')
   const [view, setView] = useState<View>(HOME)
-  const [status, setStatus] = useState<Status | null>(null)
   const [stats, setStats] = useState<IndexStats | null>(null)
   const [recent, setRecent] = useState(() => { if (!auth) return []; setRecentOwner(auth.user.id); return loadRecent() })
-  const [lastMs, setLastMs] = useState<number | null>(null)
   const prefs = usePrefs()
   const [smart, setSmart] = useState(() => getPrefs().smart)
   const systemDark = useMedia('(prefers-color-scheme: dark)')
   const theme = prefs.theme === 'system' ? (systemDark ? 'dark' : 'light') : prefs.theme
   const toggleTheme = () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' })
-  const [importing, setImporting] = useState<ImportState | null>(null)
-  const [importError, setImportError] = useState<string | null>(null)
-  const [imported, setImported] = useState(false)
   const [palette, setPalette] = useState(false)
   const [bulk, setBulk] = useState<BulkInput>(NO_BULK)
   // Set when a citizen search is asked for (not when going back to one): its results are logged for the metrics.
@@ -94,17 +81,6 @@ function App() {
     document.documentElement.dataset.theme = theme
     document.documentElement.dataset.font = prefs.font
   }, [theme, prefs.font])
-  // «سجل الاطلاع» keeps 365 days.
-  useEffect(() => { pruneLog().catch(() => {}) }, [])
-
-  const refresh = useCallback(async (s: Status) => {
-    setStatus(s)
-    setStats(s.ready ? await db.stats() : null)
-  }, [])
-
-  useEffect(() => {
-    db.status().then(refresh, () => setStatus({ ready: false }))
-  }, [refresh])
 
   // الرجوع والتقدم في المتصفح يبدّلان الشاشة. الاستعلام في history.state فقط، لا في الرابط.
   useEffect(() => {
@@ -120,6 +96,7 @@ function App() {
   }, [])
 
   // ── Accounts (step 6g): sign in, sign out, the idle lock ──
+  const change = useCallback((s: Session) => { saveSession(s); setAuth(s) }, [])
   const reset = (owner: string | null) => {
     history.replaceState({ ...HOME, sid: sid.current }, '')
     setView(HOME)
@@ -129,15 +106,17 @@ function App() {
     setRecent(owner ? loadRecent() : [])
   }
   const begin = (u: PublicUser) => {
-    sid.current = startSession(u.id)
+    sid.current = crypto.randomUUID()
+    touchSession(u.id)
     setPrefsOwner(u.id)
     setSmart(getPrefs().smart)
     reset(u.id)
     setNotice(null)
-    setHasUsers(true)
-    setAuth({ user: u, locked: false, sid: sid.current })
+    change({ user: u, locked: false, sid: sid.current })
   }
   const signOut = useCallback((why: string | null = null) => {
+    const user = signedIn()
+    if (user) { db.logout(user); stopActivity() }
     endSession()
     sid.current = ''
     history.replaceState({ ...HOME, sid: '' }, '')
@@ -146,28 +125,51 @@ function App() {
     setPalette(false)
     setRecent([])
     setPrefsOwner(null)
+    setStats(null)
     setNotice(why)
     setAuth(null)
   }, [])
+  /** Locks the screen and ends the session on the server too: what is behind the lock cannot be asked for again. */
+  const lock = useCallback((s: Session) => {
+    const user = signedIn()
+    if (user) { db.logout(user); stopActivity() }
+    change({ ...s, locked: true })
+  }, [change])
 
+  // The server refused: whichever screen asked, the answer is the same.
+  useEffect(() => whenEnded(why => {
+    if (why === 'unusual') { signOut(UNUSUAL); return }
+    if (!auth) return
+    if (why === 'must-change') { change({ ...auth, user: { ...auth.user, mustChange: true } }); return }
+    setEnded(true)
+    change({ ...auth, locked: true })
+  }), [auth, signOut, change])
+
+  const uid = auth?.user.id
+  const active = auth !== null && !auth.locked
+  const working = active && !auth.user.mustChange
+  useEffect(() => { if (working) db.stats().then(setStats, () => {}) }, [working, uid, attempt])
+  // After a reload: the name and the role may have changed since, or the session ended.
+  const refresh = useRef(change)
   useEffect(() => {
-    setAuditUser(auth && !auth.locked ? auth.user : null, () => signOut(UNUSUAL))
-  }, [auth, signOut])
+    const s = loadSession()
+    if (s?.locked) db.logout(s.user) // it may have gone idle while the page was closed
+    else if (s) db.session().then(user => { if (signedIn()?.id === user.id) refresh.current({ ...s, user }) }, () => {})
+  }, [])
 
   // Activity moves the idle deadline; past it, the session locks.
-  const active = auth !== null && !auth.locked
   useEffect(() => {
-    if (!active) return
+    if (!active || !uid) return
     let last = 0
-    const onActivity = () => { const n = Date.now(); if (n - last > 5000) { last = n; touchSession(n) } }
+    const onActivity = () => { const n = Date.now(); if (n - last > 5000) { last = n; touchSession(uid) } }
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
     for (const e of events) addEventListener(e, onActivity, { capture: true, passive: true })
-    const timer = setInterval(() => { if (idleFor() > idleMs()) setAuth(a => a && { ...a, locked: true }) }, 5000)
+    const timer = setInterval(() => { if (idleFor(uid) > idleMs()) lock(auth) }, 5000)
     return () => {
       for (const e of events) removeEventListener(e, onActivity, { capture: true })
       clearInterval(timer)
     }
-  }, [active])
+  }, [active, uid, auth, lock])
 
   // An open dialog is drawn above everything, the lock included: close it when the session locks.
   const locked = auth?.locked === true
@@ -202,30 +204,13 @@ function App() {
   }
   const onSearchEmployees = (query: string, mode: boolean) => {
     setSmart(mode)
-    if (query.trim()) {
-      const id = isIdQuery(query) ? query.replace(/\s/g, '') : null
-      audit('search', `الموظفون: ${id ? maskId(id) : `«${query.trim()}»`}`, id)
-    }
     go(employees(query, mode))
   }
 
   const onResult = useCallback((r: FindResponse, query: string, mode: boolean, firstView: boolean) => {
-    setLastMs(r.ms)
-    if (++finds > 1 && r.ms > SLOW_MS && !sessionStorage.getItem(SLOW_KEY)) {
-      sessionStorage.setItem(SLOW_KEY, '1')
-      toast({
-        kind: 'warning', title: 'البحث أبطأ من المعتاد',
-        text: <>استغرق الاستعلام <span className="sm-num">{Math.round(r.ms)} ms</span>. إعادة استيراد الفهرس من لوحة «الفهرس المحلي» قد تعيد السرعة.</>,
-      })
-    }
     if (pendingMetric.current) {
       pendingMetric.current = false
-      if (!r.error) {
-        logSearch(metricKey(query, mode), query, mode, r.total, r.suggestion)
-        // «سجل الاطلاع»: the search text, but an ID only masked (and hashed, to find it again).
-        const id = isIdQuery(query) ? query.replace(/\s/g, '') : null
-        audit('search', `${id ? maskId(id) : `«${query}»`} · ${resultsText(r.total)}`, id)
-      }
+      if (!r.error) logSearch(metricKey(query, mode), query, mode, r.total, r.suggestion)
     }
     if (r.error || !firstView) return
     setRecent(addRecent({ q: query, smart: mode, kind: isIdQuery(query) ? 'id' : 'name', total: r.total, at: Date.now() }))
@@ -236,31 +221,13 @@ function App() {
     if (v?.screen === 'results') logOpen(metricKey(v.query, v.smart))
   }, [])
 
-  async function onImport(source: File | string) {
-    setImportError(null)
-    setImported(false)
-    setImporting({ done: 0, size: source instanceof File ? source.size : 0 })
-    try {
-      await navigator.storage?.persist?.()
-      await refresh(await db.import(source, (done, size) => setImporting({ done, size })))
-      setImported(true)
-    } catch (e) {
-      setImportError((e as Error).message)
-      await db.status().then(refresh, () => setStatus({ ready: false }))
-    } finally {
-      setImporting(null)
-    }
-  }
-
-  // Before the app: the first run, the sign-in, or a new password chosen by the user.
-  if (!hasUsers || !auth || auth.user.mustChange) {
+  // Before the app: the sign-in, or a new password chosen by the user.
+  if (!auth || (auth.user.mustChange && !auth.locked)) {
     return (
       <>
-        {!hasUsers
-          ? <Setup index={{ status, stats, lastMs, onImport, importing, importError, imported }} onCreated={begin} />
-          : !auth
-            ? <Login notice={notice} onSignedIn={begin} />
-            : <ChangePassword user={auth.user} onDone={u => setAuth({ ...auth, user: u })} onSignOut={() => signOut()} />}
+        {!auth
+          ? <Login notice={notice} onSignedIn={begin} />
+          : <ChangePassword user={auth.user} onDone={u => change({ ...auth, user: u })} onSignOut={() => signOut()} />}
         <Toasts />
       </>
     )
@@ -270,45 +237,36 @@ function App() {
   return (
     <UserContext.Provider value={auth.user}>
     {/* While locked, the app stays as it was behind the lock (results come back), but out of sight and reach. */}
-    <div inert={auth.locked} aria-hidden={auth.locked || undefined} style={{ minHeight: 'calc(100vh / var(--zoom))', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
+    <div key={attempt} inert={auth.locked} aria-hidden={auth.locked || undefined} style={{ minHeight: 'calc(100vh / var(--zoom))', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       <TopBar
         screen={view.screen === 'compare' ? (view.from === 'dups' ? 'dups' : 'results') : view.screen}
         onNavigate={onNavigate}
-        status={status}
-        lastMs={lastMs}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenPalette={() => setPalette(true)}
-        onLock={() => setAuth({ ...auth, locked: true })}
+        onLock={() => lock(auth)}
         onSignOut={() => signOut()}
       />
       {!permitted(view, auth.user.role) ? (
         <main className="app-page family-page">
-          <Empty icon={<ShieldAlert size={28} strokeWidth={1.75} aria-hidden />} title="غير مسموح" text="هذه الصفحة غير متاحة لدورك. يحدد مدير النظام الأدوار من شاشة المستخدمين.">
+          <Empty title="غير مسموح" text="هذه الصفحة غير متاحة لدورك. يحدد مدير النظام الأدوار من شاشة المستخدمين.">
             <button type="button" className="sm-btn" onClick={() => go(HOME)}>الرئيسية</button>
           </Empty>
         </main>
       ) : view.screen === 'admin' ? (
-        <Admin tab={view.tab} tabs={tabs(view.tab)} onSelfChange={u => setAuth({ ...auth, user: u })} />
+        <Admin tab={view.tab} tabs={tabs(view.tab)} onSelfChange={u => change({ ...auth, user: u })} />
       ) : view.screen === 'home' ? (
         <Home
-          status={status}
           stats={stats}
           recent={recent}
-          lastMs={lastMs}
           smart={smart}
           onSmartChange={setSmart}
           onSearch={onSearch}
           onSearchEmployees={onSearchEmployees}
           onClearRecent={() => setRecent(clearRecent())}
-          onImport={onImport}
-          importing={importing}
-          importError={importError}
-          imported={imported}
         />
       ) : view.screen === 'bulk' ? (
         <Bulk
-          status={status}
           step={view.step}
           input={bulk}
           onInput={setBulk}
@@ -316,7 +274,6 @@ function App() {
         />
       ) : view.screen === 'dups' ? (
         <Duplicates
-          status={status}
           tabs={tabs('dups')}
           filter={view.filter}
           page={view.page}
@@ -328,10 +285,9 @@ function App() {
       ) : view.screen === 'exports' ? (
         <Exports />
       ) : view.screen === 'settings' ? (
-        <Settings index={{ status, stats, lastMs, onImport, importing, importError, imported }} onSmart={setSmart} onNavigate={onNavigate} />
+        <Settings stats={stats} onSmart={setSmart} onNavigate={onNavigate} />
       ) : view.screen === 'geo' ? (
         <Geo
-          status={status}
           selection={view}
           onSelect={s => go({ screen: 'geo', ...s }, true)}
           onSearchIn={filter => onSearch('', smart, filter)}
@@ -339,7 +295,6 @@ function App() {
       ) : view.screen === 'compare' ? (
         <Compare
           key={`${view.a}|${view.b}`}
-          status={status}
           a={view.a}
           b={view.b}
           from={view.from}
@@ -357,7 +312,6 @@ function App() {
           return (
             <Screen
               key={`${view.screen}|${view.rid}`}
-              status={status}
               rid={view.rid}
               onResults={() => go(view.back)}
               onOpenPerson={openPerson}
@@ -369,7 +323,6 @@ function App() {
       ) : view.screen === 'employees' ? (
         <Employees
           key={`${view.query}|${view.smart}`}
-          status={status}
           stats={stats}
           query={view.query}
           smart={view.smart}
@@ -382,12 +335,11 @@ function App() {
           }}
           openRid={view.openRid}
           onOpenPerson={id => onSearch(id, smart)}
-          onHome={() => go({ screen: 'home' })}
         />
       ) : (
         <Results
           key={`${view.query}|${view.smart}`}
-          status={status}
+          stats={stats}
           query={view.query}
           smart={view.smart}
           filter={view.filter}
@@ -403,7 +355,6 @@ function App() {
           openRid={view.openRid}
           onResult={onResult}
           onOpened={onOpened}
-          onHome={() => go({ screen: 'home' })}
           onOpenEmployee={eid => onSearchEmployees(eid, smart)}
           onPersonPage={(screen, rid) => go({ screen, rid, back: { ...view, openRid: rid } })}
           onBulk={() => onNavigate('bulk')}
@@ -415,7 +366,6 @@ function App() {
         open={palette}
         onOpen={() => setPalette(true)}
         onClose={() => setPalette(false)}
-        ready={status?.ready === true}
         smart={smart}
         recent={recent}
         onSearch={onSearch}
@@ -426,7 +376,11 @@ function App() {
         onToggleTheme={toggleTheme}
       />}
     </div>
-    {auth.locked && <Lock user={auth.user} onUnlocked={u => { touchSession(); setAuth({ ...auth, user: u, locked: false }) }} onSignOut={why => signOut(why ?? null)} />}
+    {auth.locked && <Lock user={auth.user} ended={ended} onUnlocked={u => {
+      touchSession(u.id)
+      change({ ...auth, user: u, locked: false })
+      if (ended) { setEnded(false); setAttempt(n => n + 1) }
+    }} onSignOut={why => signOut(why ?? null)} />}
     <Toasts />
     </UserContext.Provider>
   )

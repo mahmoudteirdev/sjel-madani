@@ -1,5 +1,5 @@
 // The five tasks of the step 10 user test plan, run on desktop and phone with the fictional demo index.
-import { expect, importDemo, search, test } from './fixtures.ts'
+import { expect, search, test } from './fixtures.ts'
 
 const drawer = (page: import('@playwright/test').Page) => page.locator('.sm-drawer')
 
@@ -36,8 +36,7 @@ test('task 4: a typo offers «هل تقصد» and the suggestion finds results',
   await expect(page.getByRole('button', { name: 'نسخ رقم الهوية' }).first()).toBeVisible()
 })
 
-test('task 5: update the index, then page through the household', async ({ ready: page }) => {
-  await importDemo(page) // second import = update while an index is open
+test('task 5: page through the household', async ({ ready: page }) => {
   await search(page, '401237958')
   await page.getByRole('button', { name: 'سجى ناجي محمد ابو طير' }).click()
   const tab = drawer(page).getByRole('tab', { name: /سكان المنزل/ })
@@ -57,13 +56,12 @@ test('search validation: empty query and a too-short ID explain the problem', as
   await expect(page.getByRole('alert')).toHaveText('رقم الهوية يتكون من 9 أرقام.')
 })
 
-test('an index older than 30 days says so on results and offers an update', async ({ ready: page }) => {
+test('data older than 30 days says so on results, with its date', async ({ ready: page }) => {
+  const bar = page.getByRole('status').filter({ hasText: 'بيانات السجل قديمة' })
   await search(page, 'سجى ناجي ابو طير')
-  await expect(page.getByRole('status').filter({ hasText: 'الفهرس قديم' })).toHaveCount(0)
+  await expect(page.getByText('11 نتيجة').first()).toBeVisible()
+  await expect(bar).toHaveCount(0)
   await page.clock.setFixedTime(Date.now() + 31 * 86_400_000)
   await search(page, 'محمد')
-  const bar = page.getByRole('status').filter({ hasText: 'الفهرس قديم' })
   await expect(bar).toContainText(/آخر تحديث \d{4}-\d{2}-\d{2}/)
-  await bar.getByRole('button', { name: 'تحديث' }).click()
-  await expect(page.getByRole('button', { name: 'تحديث الفهرس' })).toBeVisible()
 })

@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { count } from './format.ts'
 import { usePrefs } from './settings.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 export function Pager({ total, page, onPage }: { total: number; page: number; onPage: (n: number) => void }) {
   const { pageSize } = usePrefs()
@@ -19,7 +19,7 @@ export function Pager({ total, page, onPage }: { total: number; page: number; on
       {pages > 1 && (
         <div className="sm-pager__pages">
           <button type="button" className="sm-pager__p" aria-label="السابق" disabled={page === 0} onClick={() => onPage(page - 1)}>
-            <ChevronRight size={14} {...ic} />
+            <CaretRightIcon size={14} {...ic} />
           </button>
           {shown.map(n => (
             <button key={n} type="button" className="sm-pager__p" aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>
@@ -27,7 +27,7 @@ export function Pager({ total, page, onPage }: { total: number; page: number; on
             </button>
           ))}
           <button type="button" className="sm-pager__p" aria-label="التالي" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
-            <ChevronLeft size={14} {...ic} />
+            <CaretLeftIcon size={14} {...ic} />
           </button>
         </div>
       )}
@@ -35,10 +35,9 @@ export function Pager({ total, page, onPage }: { total: number; page: number; on
   )
 }
 
-export function Empty({ icon, title, text, children }: { icon: ReactNode; title: ReactNode; text?: string; children?: ReactNode }) {
+export function Empty({ title, text, children }: { title: ReactNode; text?: string; children?: ReactNode }) {
   return (
     <div className="sm-empty">
-      <span className="sm-empty__icon">{icon}</span>
       <div className="sm-empty__title">{title}</div>
       {text && <div className="sm-empty__text">{text}</div>}
       {children}

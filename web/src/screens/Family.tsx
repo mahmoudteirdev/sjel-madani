@@ -1,28 +1,23 @@
 // Household page and family links page (Phase 2, task 8). Both read db.family(rid): the household and the
 // links that the index infers from names (rules in src/db/query.ts, getFamily). The links are never a field
 // of the registry, so both pages say so.
-import { Briefcase, CircleCheck, CircleHelp, Home, Info, Network, Printer } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { IdText } from '../ui/IdText.tsx'
 import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
-import type { Family, FamilyLink, Gender, PersonRow, Relation, Status } from '../db/protocol.ts'
+import type { Family, FamilyLink, Gender, PersonRow, Relation } from '../db/protocol.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
 import { age, residents } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { useMedia } from '../ui/useMedia.ts'
-import { audit } from '../auth/audit.ts'
 import { useCan } from '../auth/session.ts'
 import { ExportButton } from '../export/ExportButton.tsx'
 import { personFields, type Field } from '../export/export.ts'
 import { printSheet } from '../export/print.ts'
 import { HouseholdSheet } from '../export/Sheets.tsx'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
-
 interface Props {
-  status: Status | null
   rid: number
   /** Back to the results the person was opened from, with their card open. */
   onResults: () => void
@@ -47,31 +42,26 @@ function relationLabel(rel: Relation, gender: Gender): string {
 
 type Loaded = { rid: number; family: Family | null } | { rid: number; error: string }
 
-function useFamily(rid: number, ready: boolean) {
+function useFamily(rid: number) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.family(rid).then(
       family => { if (live) setLoaded({ rid, family }) },
       (e: Error) => { if (live) setLoaded({ rid, error: e.message }) },
     )
     return () => { live = false }
-  }, [rid, ready])
+  }, [rid])
   return loaded?.rid === rid ? loaded : null
 }
 
 /** Breadcrumb, title and the states every page shares (loading, error, person not found). */
 function Page({ p, here, title, sub, body }: {
-  p: Props; here: string; title: (f: Family) => ReactNode; sub: (f: Family) => ReactNode; body: (f: Family) => ReactNode
+  p: Props; here: string; title: (f: Family) => ReactNode; sub?: (f: Family) => ReactNode; body: (f: Family) => ReactNode
 }) {
-  const ready = p.status?.ready === true
-  const loaded = useFamily(p.rid, ready)
+  const loaded = useFamily(p.rid)
   const family = loaded && 'family' in loaded ? loaded.family : null
-  const error = loaded && 'error' in loaded ? loaded.error : p.status && !ready ? 'الفهرس المحلي غير جاهز.' : null
-  // One «اطلاع» for the page, on the selected person (not one per resident or relative shown).
-  const person = family?.person
-  useEffect(() => { if (person) audit('view', `${fullName(person) || 'سجل بلا اسم'} · ${here}`, person.id) }, [person, here])
+  const error = loaded && 'error' in loaded ? loaded.error : null
   return (
     <main className="app-page family-page" aria-busy={!loaded && !error}>
       <nav aria-label="مسار التنقل" className="caption app-crumbs">
@@ -82,14 +72,14 @@ function Page({ p, here, title, sub, body }: {
         <span aria-current="page">{here}</span>
       </nav>
       {error ? (
-        <Empty icon={<Info size={28} {...ic} />} title="تعذّر عرض الصفحة" text={error} />
+        <Empty title="تعذّر عرض الصفحة" text={error} />
       ) : loaded && !family ? (
-        <Empty icon={<Info size={28} {...ic} />} title="الشخص غير موجود في الفهرس" text="ربما تغيّر الفهرس منذ فتح الصفحة. ابحث عنه من جديد." />
+        <Empty title="الشخص غير موجود في السجل" text="ربما تغيّرت بيانات السجل منذ فتح الصفحة. ابحث عنه من جديد." />
       ) : (
         <>
           <div className="app-page__head">
             <h1 className="title-lg" style={{ margin: 0 }}>{family ? title(family) : here}</h1>
-            {family && <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>{sub(family)}</span>}
+            {family && sub && <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>{sub(family)}</span>}
           </div>
           {family ? body(family) : <div style={{ display: 'grid', gap: 'var(--space-3)' }}>{[0, 1, 2].map(i => <span key={i} className="sm-skel" style={{ width: `${80 - i * 15}%` }} />)}</div>}
         </>
@@ -100,14 +90,11 @@ function Page({ p, here, title, sub, body }: {
 
 function Note({ children }: { children: ReactNode }) {
   return (
-    <p className="caption" style={{ margin: 0, display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', color: 'var(--ink-subtle)' }}>
-      <Info size={16} {...ic} style={{ flex: 'none', marginTop: 2 }} />
-      <span>{children}</span>
-    </p>
+    <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>{children}</p>
   )
 }
 
-const EmployeeBadge = () => useCan()('employees') ? <span className="sm-badge sm-badge--accent"><Briefcase size={12} {...ic} />موظف</span> : null
+const EmployeeBadge = () => useCan()('employees') ? <span className="sm-badge sm-badge--accent">موظف</span> : null
 
 // ── سكان المنزل ──
 
@@ -146,26 +133,26 @@ export function HouseholdScreen(p: Props) {
         })
         const about = `سكان المنزل ${f.person.house_no} · ${address(f)}`
         const rel = (r: PersonRow) => {
-          if (r.rid === f.person.rid) return <span className="sm-badge sm-badge--primary">الشخص المحدد</span>
+          if (r.rid === f.person.rid) return 'الشخص المحدد'
           const l = links.get(r.rid)
           if (!l) return null
           const label = relationLabel(l.rel, l.gender)
           return l.sure
-            ? <span className="sm-badge">{label}</span>
+            ? label
             : <span className="sm-badge sm-badge--warning" title="محتمل: الأسماء متطابقة دون كل الشروط">{label}؟</span>
         }
         return (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-              <button type="button" className="sm-btn" onClick={p.onFamily}><Network size={16} {...ic} />عرض روابط العائلة</button>
+              <button type="button" className="sm-btn" onClick={p.onFamily}>عرض روابط العائلة</button>
               {f.household && can('export') && (
                 <button type="button" className="sm-btn" onClick={() => printSheet({
                   about, count: residentRows.length, sheet: meta => <HouseholdSheet meta={meta} person={f.person} rows={residentRows} />,
-                })}><Printer size={16} {...ic} />طباعة كشف المنزل</button>
+                })}>طباعة كشف المنزل</button>
               )}
             </div>
             {!f.household ? (
-              <Empty icon={<Home size={28} {...ic} />} title="رقم المنزل غير مسجّل" text="لا يمكن عرض سكان المنزل بدونه. روابط العائلة تبقى متاحة بالأسماء." />
+              <Empty title="رقم المنزل غير مسجّل" text="لا يمكن عرض سكان المنزل بدونه. روابط العائلة تبقى متاحة بالأسماء." />
             ) : (
               <div className="sm-tablewrap">
                 <div className="sm-toolbar">
@@ -231,7 +218,7 @@ export function HouseholdScreen(p: Props) {
                 {f.household.length > pageSize && <Pager total={f.household.length} page={page} onPage={setPage} />}
               </div>
             )}
-            {f.household && <Note>«الصلة» يستنتجها التطبيق من اسم الأب والجد والعائلة واسم الأم، وليست حقلًا في السجل. تُعرض للمساعدة ولا تُعتمد رسميًا.</Note>}
+            {f.household && <Note>الصلة مستنتجة من الأسماء وليست حقلًا في السجل، ولا تُعتمد رسميًا.</Note>}
           </>
         )
       }}
@@ -247,7 +234,6 @@ export function FamilyScreen(p: Props) {
       p={p}
       here="روابط العائلة"
       title={() => 'روابط العائلة'}
-      sub={f => <>حول: {fullName(f.person)}</>}
       body={f => {
         const of = (...rels: Relation[]) => f.links.filter(l => rels.includes(l.rel)).sort((a, b) => Number(b.sure) - Number(a.sure))
         const card = (l: FamilyLink) => <LinkCard key={l.person.rid} link={l} onOpen={() => p.onOpenPerson(l.person.id, l.person.rid)} />
@@ -255,9 +241,9 @@ export function FamilyScreen(p: Props) {
         return (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-              <button type="button" className="sm-btn" onClick={p.onHousehold}><Home size={16} {...ic} />سكان المنزل</button>
+              <button type="button" className="sm-btn" onClick={p.onHousehold}>سكان المنزل</button>
             </div>
-            <div className="sm-panel family-tree">
+            <div className="family-tree">
               <Generation title="الجيل الأول" empty="لم يُعثر على الجد لأب بالأسماء.">{of('grandfather').map(card)}</Generation>
               <hr />
               <Generation title="الوالدان" empty="لم يُعثر على الوالدين بالأسماء.">{of('father', 'mother').map(card)}</Generation>
@@ -279,10 +265,10 @@ export function FamilyScreen(p: Props) {
               )}
             </div>
             <div className="family-legend caption">
-              <span><span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />مؤكد</span> في نفس المنزل، والأسماء متطابقة.</span>
-              <span><span className="sm-badge sm-badge--warning"><CircleHelp size={12} {...ic} />محتمل</span> الأسماء متطابقة فقط: في منزل آخر، أو في نفس المنزل دون كل الشروط.</span>
+              <span><span className="sm-badge sm-badge--success">مؤكد</span> نفس المنزل والأسماء متطابقة.</span>
+              <span><span className="sm-badge sm-badge--warning">محتمل</span> الأسماء متطابقة فقط.</span>
             </div>
-            <Note>الروابط يستنتجها التطبيق من اسم الأب والجد والعائلة واسم الأم، وليست حقلًا في السجل. تُعرض للمساعدة ولا تُعتمد رسميًا.</Note>
+            <Note>الروابط مستنتجة من الأسماء وليست حقلًا في السجل، ولا تُعتمد رسميًا.</Note>
           </>
         )
       }}
@@ -309,8 +295,8 @@ function LinkCard({ link, onOpen }: { link: FamilyLink; onOpen: () => void }) {
       <span className="sm-mono family-card__id">{shownId(x.id)}</span>
       <span className="family-card__badges">
         {link.sure
-          ? <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />مؤكد</span>
-          : <span className="sm-badge sm-badge--warning"><CircleHelp size={12} {...ic} />محتمل</span>}
+          ? <span className="sm-badge sm-badge--success">مؤكد</span>
+          : <span className="sm-badge sm-badge--warning">محتمل</span>}
         {x.eid && <EmployeeBadge />}
       </span>
     </button>

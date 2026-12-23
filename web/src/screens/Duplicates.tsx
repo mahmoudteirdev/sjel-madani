@@ -1,12 +1,11 @@
 // «كشف التكرار» (Phase 2, task 11): pairs of records suspected to be the same person, computed when the index is
 // built (scripts/build.ts, duplicatePairs). Reviews are kept on this device (src/ui/reviews.ts). The app never
 // changes or merges records: corrections happen at the civil registry.
-import { CopyCheck, GitCompare, Info } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { IdText } from '../ui/IdText.tsx'
 import { usePrefs, useTableClass } from '../ui/settings.ts'
-import type { DupRow, PersonRow, Status } from '../db/protocol.ts'
+import type { DupRow, PersonRow } from '../db/protocol.ts'
 import { count } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
@@ -15,13 +14,10 @@ import { decisionText, dupReason, levelText, loadReviews, pairHash, type Reviews
 import { ExportButton } from '../export/ExportButton.tsx'
 import { fullName, type Field } from '../export/export.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
-
 export type DupFilter = 'high' | 'medium' | 'reviewed'
 export interface Pair { a: number; b: number }
 
 interface Props {
-  status: Status | null
   filter: DupFilter
   page: number
   onChange: (patch: { filter?: DupFilter; page?: number }) => void
@@ -61,7 +57,6 @@ const hashOf = async (r: DupRow) => {
 }
 
 export function Duplicates(p: Props) {
-  const ready = p.status?.ready === true
   const { pageSize } = usePrefs()
   const tableClass = useTableClass()
   const [list, setList] = useState<Listed[] | { error: string } | null>(null)
@@ -69,13 +64,12 @@ export function Duplicates(p: Props) {
   const [people, setPeople] = useState<Map<number, PersonRow>>(new Map())
 
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.dupPairs()
       .then(rows => Promise.all(rows.map(async row => ({ row, hash: await hashOf(row) }))))
       .then(l => { if (live) setList(l) }, (e: Error) => { if (live) setList({ error: e.message }) })
     return () => { live = false }
-  }, [ready])
+  }, [])
 
   const all = Array.isArray(list) ? list : null
   const reviewed = all?.filter(x => reviews[x.hash]) ?? []
@@ -94,17 +88,11 @@ export function Duplicates(p: Props) {
     return () => { live = false }
   }, [ridKey])
 
-  const error = list && !Array.isArray(list) ? list.error : p.status && !ready ? 'الفهرس المحلي غير جاهز.' : null
+  const error = list && !Array.isArray(list) ? list.error : null
   const chip = (f: DupFilter, label: string, n: number) => (
     <button type="button" className="sm-chip" aria-pressed={p.filter === f} onClick={() => p.onChange({ filter: f, page: 0 })}>
       {label}<span className="sm-chip__count">{all ? count(n) : '…'}</span>
     </button>
-  )
-  const stat = (label: string, n: number, color: string) => (
-    <div className="sm-stat">
-      <div className="sm-stat__head">{label}</div>
-      <div className="sm-stat__value" style={{ color }}>{all ? count(n) : <span className="sm-skel" style={{ width: 60 }} />}</div>
-    </div>
   )
   const compare = (i: number) => {
     const at = page * pageSize + i
@@ -115,7 +103,7 @@ export function Duplicates(p: Props) {
     const x = people.get(rid)
     const name = x ? [x.first, x.father, x.grand, x.family].filter(Boolean).join(' ') : null
     return (
-      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px' }}>
+      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px', paddingBlock: 'var(--space-1)' }}>
         {x ? <span className="sm-name">{name || <Missing />}</span> : <span className="sm-skel" style={{ width: 160 }} />}
         <IdText id={id} style={{ direction: 'ltr', unicodeBidi: 'isolate', textAlign: 'end' }} />
       </span>
@@ -124,20 +112,12 @@ export function Duplicates(p: Props) {
 
   return (
     <main className="app-page family-page" aria-busy={!list && !error}>
-      <div className="app-page__head" style={{ flexWrap: 'wrap' }}>
-        <h1 className="title-lg" style={{ margin: 0 }}>كشف التكرار</h1>
-        <span className="body-sm" style={{ color: 'var(--ink-muted)', flex: 1 }}>سجلات يُشتبه أنها لنفس الشخص</span>
-      </div>
+      <h1 className="title-lg results-head" style={{ margin: 0 }}>كشف التكرار</h1>
       {p.tabs}
       {error ? (
-        <Empty icon={<Info size={28} {...ic} />} title="تعذّر عرض الصفحة" text={error} />
+        <Empty title="تعذّر عرض الصفحة" text={error} />
       ) : (
         <>
-          <div className="sm-stats dup-stats">
-            {stat('احتمال عالٍ', open(1).length, 'var(--danger-text)')}
-            {stat('احتمال متوسط', open(2).length, 'var(--warning-text)')}
-            {stat('رُوجعت', reviewed.length, 'var(--success-text)')}
-          </div>
           <div className="sm-tablewrap">
             <div className="sm-toolbar" style={{ flexWrap: 'wrap' }}>
               <div className="sm-chips" role="group" aria-label="تصفية حسب الاحتمال">
@@ -163,7 +143,6 @@ export function Duplicates(p: Props) {
             </div>
             {all && shown.length === 0 ? (
               <Empty
-                icon={<CopyCheck size={28} {...ic} />}
                 title={p.filter === 'reviewed' ? 'لم تُراجع أي حالة بعد' : 'لا حالات تنتظر المراجعة هنا'}
                 text={p.filter === 'reviewed' ? 'افتح «مقارنة» لأي حالة واختر قرارًا، فتظهر هنا.' : undefined}
               />
@@ -190,7 +169,7 @@ export function Duplicates(p: Props) {
                           <td><span className={`sm-badge ${x.row.level === 1 ? 'sm-badge--danger' : 'sm-badge--warning'}`}>{levelText(x.row.level)}</span></td>
                           <td><span className="caption" style={{ color: 'var(--ink-muted)' }}>{dupReason(x.row, people.get(x.row.a), people.get(x.row.b))}</span></td>
                           {p.filter === 'reviewed' && <td>{r && <span className={`sm-badge ${r.d === 'same' ? 'sm-badge--danger' : 'sm-badge--success'}`}>{decisionText(r.d)}</span>}</td>}
-                          <td><button type="button" className="sm-btn sm-btn--sm" onClick={() => compare(i)}><GitCompare size={14} {...ic} />مقارنة</button></td>
+                          <td><button type="button" className="sm-btn sm-btn--sm" onClick={() => compare(i)}>مقارنة</button></td>
                         </tr>
                       )
                     }) : Array.from({ length: 5 }, (_, i) => (
@@ -205,7 +184,7 @@ export function Duplicates(p: Props) {
             {shown.length > pageSize && <Pager total={shown.length} page={page} onPage={n => p.onChange({ page: n })} />}
           </div>
           <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
-            التطبيق لا يعدّل السجلات ولا يدمجها. المراجعة تُعلَّم هنا وتُحفظ على هذا الجهاز، والتصحيح يتم لدى جهة السجل المدني.
+            المراجعة تُحفظ على هذا الجهاز ولا تعدّل السجلات. التصحيح يتم لدى جهة السجل المدني.
           </p>
         </>
       )}

@@ -20,7 +20,7 @@ test('Ctrl K finds a citizen; Enter opens their card; Esc gives focus back', asy
 
   await open(page)
   await input(page).fill('سجى ناجي محمد ابو طير') // «الكل» shows the first 5 citizens in index order
-  const target = palette(page).getByRole('option', { name: /سجى ناجي محمد ابو طير.*401 237 958/ })
+  const target = palette(page).getByRole('option', { name: /سجى ناجي محمد ابو طير.*••• ••• 958/ })
   await expect(target).toBeVisible()
   // Arrow keys move the active option until it reaches the person.
   for (let i = 0; i < 10 && (await target.getAttribute('aria-selected')) !== 'true'; i++) await page.keyboard.press('ArrowDown')
@@ -30,6 +30,30 @@ test('Ctrl K finds a citizen; Enter opens their card; Esc gives focus back', asy
   await expect(palette(page)).toBeHidden()
   const drawer = page.getByRole('complementary', { name: 'تفاصيل المواطن' })
   await expect(drawer.getByRole('heading', { name: 'سجى ناجي محمد ابو طير' })).toBeFocused()
+})
+
+test('opens one citizen after another; Esc while a record is on its way opens nothing', async ({ ready: page }) => {
+  const drawer = page.getByRole('complementary', { name: 'تفاصيل المواطن' })
+  const pick = async (name: string) => {
+    await open(page)
+    await input(page).fill(name)
+    await palette(page).getByRole('option', { name }).first().click()
+  }
+  await pick('سجى ناجي محمد ابو طير')
+  await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('سجى ناجي محمد ابو طير')
+  await pick('عائشة محمود خليل أبو سمرة')
+  await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('عائشة محمود خليل أبو سمرة')
+
+  let release = () => {}
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/view', async r => { await held; await r.continue() })
+  const answered = page.waitForResponse('**/api/view')
+  await pick('سجى ناجي محمد ابو طير')
+  await page.keyboard.press('Escape')
+  await expect(palette(page)).toBeHidden()
+  release()
+  await answered
+  await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('عائشة محمود خليل أبو سمرة')
 })
 
 test('employees, «show all» and the go-to keys', async ({ ready: page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { age, ago, compact, count, employeesCount, isStale, residents, results, size } from './format'
+import { age, ago, compact, count, employeesCount, isStale, residents, results } from './format'
 import { addRecent, clearRecent, loadRecent, MAX_RECENT, type Recent } from './recent'
 import { clearEvents, loadEvents, logOpen, logSearch, summarize, type SearchEvent } from './metrics'
 
@@ -14,11 +14,6 @@ describe('format', () => {
     expect(count(3559320)).toBe('3,559,320')
     expect(compact(3559320)).toBe('3.55M')
     expect(compact(13873)).toBe('13,873')
-  })
-  it('formats sizes', () => {
-    expect(size(477233152)).toBe('455 MB')
-    expect(size(1.4 * 1024 ** 3)).toBe('1.4 GB')
-    expect(size(532_480)).toBe('520 KB')
   })
   it('uses the right Arabic count form', () => {
     expect([0, 1, 2, 3, 10, 11, 38, 103, 111].map(results)).toEqual([

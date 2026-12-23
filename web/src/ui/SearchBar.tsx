@@ -1,7 +1,7 @@
-import { Languages, Search } from 'lucide-react'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { isIdQuery, validate } from '../search/search.ts'
 import { usePrefs } from './settings.ts'
 
@@ -21,7 +21,7 @@ interface Props {
 /** شريط البحث: حقل واحد للاسم أو الهوية، وشارة المطابقة، والتحقق قبل الإرسال. */
 export function SearchBar({
   initialQuery = '', smart, onSmartChange, onSubmit, disabled, size = 'hero',
-  label = 'بحث بالاسم أو رقم الهوية', placeholder = 'مثال: سجى ناجي ابو طير · أو 401237958', validate: check = validate,
+  label = 'بحث بالاسم أو رقم الهوية', placeholder = 'الاسم أو رقم الهوية', validate: check = validate,
 }: Props) {
   const [query, setQuery] = useState(initialQuery)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export function SearchBar({
   return (
     <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxWidth: size === 'hero' ? 760 : undefined }}>
       <div className={`sm-search${size === 'md' ? ' sm-search--md' : ''}${error ? ' is-err' : ''}`}>
-        <span style={{ color: 'var(--ink-subtle)', display: 'flex' }}><Search size={20} strokeWidth={1.75} aria-hidden /></span>
+        <span className="sm-search__icon"><MagnifyingGlassIcon size={20} aria-hidden /></span>
         <input
           aria-label={label}
           placeholder={placeholder}
@@ -62,10 +62,9 @@ export function SearchBar({
           type="button"
           className="sm-norm"
           aria-pressed={smart}
-          title="أ/إ/آ = ا · ى = ي · ة = ه"
+          title={smart ? 'تتجاهل اختلاف الهمزات والتاء المربوطة والياء' : 'تطابق الكتابة كما هي حرفًا بحرف'}
           onClick={() => onSmartChange(!smart)}
         >
-          <Languages size={14} strokeWidth={1.75} aria-hidden />
           {smart ? 'مطابقة ذكية' : 'مطابقة حرفية'}
         </button>
         <button type="submit" className={`sm-btn sm-btn--primary${size === 'hero' ? ' sm-btn--lg' : ''}`} disabled={disabled}>بحث</button>

@@ -2,11 +2,15 @@
 // Fictional accounts and the fictional demo index only.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { ACCOUNTS, expect, search, signIn, signOut, test } from './fixtures.ts'
+import { ACCOUNTS, expect, search, signIn, signOut, storedLog, test } from './fixtures.ts'
 
 async function openAdmin(page: Page, tab: 'المستخدمون' | 'الأدوار والصلاحيات' | 'سجل الاطلاع') {
   await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'الإدارة' }).click()
   await page.getByRole('navigation', { name: 'أقسام الإدارة' }).getByRole('link', { name: tab }).click()
+}
+const search2 = async (page: Page, q: string) => {
+  await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'المواطنون' }).click()
+  await search(page, q)
 }
 const userRow = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name })
 
@@ -74,18 +78,37 @@ test('access log: searches, views and copies, with IDs masked and found again by
   await expect(rows).toHaveCount(1)
 
   // Stored masked and hashed: the full ID is nowhere in the log.
-  const dump = await page.evaluate(() => new Promise<string>(resolve => {
-    const r = indexedDB.open('sjel-app')
-    r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => resolve(JSON.stringify(g.result)) }
-  }))
+  const dump = JSON.stringify(await storedLog(page))
   expect(dump).not.toContain('401237958')
   expect(dump).toContain('958')
+
+  await expect(page.locator('.sm-toast')).toHaveCount(0) // a toast fading out has no fixed contrast to check
 
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') await page.getByRole('button', { name: 'تبديل المظهر' }).first().click()
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
     expect(r.violations.map(v => `${theme}: ${v.id} ×${v.nodes.length} ${v.nodes[0].target.join(' ')}`)).toEqual([])
   }
+})
+
+test('access log: employee cards, family pages and lists are logged too; a card that cannot be logged closes', async ({ ready: page }) => {
+  await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name: 'الموظفون' }).click()
+  await page.locator('.row-open').first().click()
+  await expect(page.locator('.sm-drawer')).toBeVisible()
+  await search2(page, '401237958')
+  await page.locator('.row-open').first().click()
+  await page.locator('.sm-drawer').getByRole('button', { name: 'روابط العائلة' }).click()
+  await expect(page.locator('.family-card').first()).toBeVisible()
+  await expect.poll(async () => (await storedLog(page)).filter(e => e.action === 'view').map(e => e.text)).toEqual([
+    expect.stringContaining('· موظف'), expect.stringContaining('سجى ناجي محمد ابو طير'), expect.stringContaining('· العائلة والمنزل'),
+  ])
+
+  await search2(page, 'سجى ناجي ابو طير')
+  await expect(page.locator('.row-open')).toHaveCount(11)
+  await page.route('**/api/view', r => r.fulfill({ status: 429, json: { error: 'too-many', message: 'وصلت الحد' } }))
+  await page.locator('.row-open').first().click()
+  await expect(page.locator('.sm-toast').filter({ hasText: 'تعذّر فتح البطاقة' })).toContainText('وصلت الحد')
+  await expect(page.locator('.sm-drawer')).toHaveCount(0)
 })
 
 test('unusual activity: a clerk opening more than 40 records in an hour is locked, and the admin sees why', async ({ asRole }) => {

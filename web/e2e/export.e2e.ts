@@ -4,7 +4,7 @@ import type { Download, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { readSheet } from 'read-excel-file/node'
 import writeXlsxFile from 'write-excel-file/node'
-import { expect, importDemo, search, seedAccounts, test } from './fixtures.ts'
+import { expect, search, openAs, storedLog, test } from './fixtures.ts'
 
 const SAJA = 'سجى ناجي محمد ابو طير'
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -20,13 +20,7 @@ async function save(page: Page): Promise<Download> {
 const sheet = async (d: Download) => (await readSheet(await d.path())) as unknown[][]
 
 /** Every file or print in the access log, oldest first. */
-const logged = (page: Page) => page.evaluate(() => new Promise<{ name: string; count: number; format: string; masked: boolean }[]>(resolve => {
-  const r = indexedDB.open('sjel-app')
-  r.onsuccess = () => {
-    const g = r.result.transaction('log').objectStore('log').getAll()
-    g.onsuccess = () => resolve((g.result as { file?: { name: string; count: number; format: string; masked: boolean } }[]).flatMap(e => e.file ?? []))
-  }
-}))
+const logged = async (page: Page) => (await storedLog(page)).flatMap(e => e.file ?? [])
 
 /** Records that the print dialog was asked for, and leaves the sheet in place (no «afterprint»). */
 const stubPrint = (page: Page) => page.evaluate(() => { window.print = () => { document.body.dataset.printed = document.title } })
@@ -66,10 +60,7 @@ test('an export of an ID search never names the ID, in the file name or the log'
   const text = await readFile(await d.path(), 'utf8')
   expect(text).toContain(`"••• ••• 958","${SAJA}"`)
   expect(text).not.toContain('401237958')
-  const dump = await page.evaluate(() => new Promise<string>(resolve => {
-    const r = indexedDB.open('sjel-app')
-    r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => resolve(JSON.stringify(g.result)) }
-  }))
+  const dump = JSON.stringify(await storedLog(page))
   expect(dump).toContain('"format":"csv"')
   expect(dump).not.toContain('401237958')
 })
@@ -77,11 +68,11 @@ test('an export of an ID search never names the ID, in the file name or the log'
 test('no file leaves without a log entry', async ({ ready: page }) => {
   await search(page, 'سجى ناجي ابو طير')
   await button(page, 'تصدير').click()
-  await page.evaluate(() => { IDBObjectStore.prototype.add = () => { throw new Error('log failed') } })
+  await page.route('**/api/log', r => r.fulfill({ status: 500, json: { error: 'failed' } }))
   let left = false
   page.on('download', () => { left = true })
   await dialog(page).getByRole('button', { name: /^تصدير/ }).click()
-  await expect(dialog(page).getByRole('alert')).toContainText('log failed')
+  await expect(dialog(page).getByRole('alert')).toContainText('حدث خطأ في الخادم')
   expect(left).toBe(false)
 })
 
@@ -99,7 +90,7 @@ test('clerks print a card but export nothing, the household sheet included', asy
   await expect(page.locator('.print-sheet')).toContainText(SAJA)
   await expect(page.locator('.print-sheet')).not.toContainText(/السجل الوظيفي|وزارة المالية|12094/)
   await page.evaluate(() => { dispatchEvent(new Event('afterprint')) })
-  await page.locator('.sm-drawer').getByRole('button', { name: 'سكان المنزل', exact: true }).click()
+  await page.locator('.sm-drawer').getByRole('tab', { name: /سكان المنزل/ }).click()
   await page.locator('.sm-drawer').getByRole('button', { name: 'صفحة سكان المنزل' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('سكان المنزل 112')
   await expect(page.getByRole('button', { name: /طباعة كشف المنزل|تصدير/ })).toHaveCount(0)
@@ -174,7 +165,7 @@ test('print a card: one A4 page with a reference; Ctrl+P on a list prints no one
 test('household: print the sheet and export it with the relations', async ({ ready: page }) => {
   await search(page, '401237958')
   await page.locator('.row-open').first().click()
-  await page.locator('.sm-drawer').getByRole('button', { name: 'سكان المنزل', exact: true }).click()
+  await page.locator('.sm-drawer').getByRole('tab', { name: /سكان المنزل/ }).click()
   await page.locator('.sm-drawer').getByRole('button', { name: 'صفحة سكان المنزل' }).click()
   await button(page, 'تصدير').click()
   const rows = await sheet(await save(page))
@@ -191,8 +182,7 @@ test('household: print the sheet and export it with the relations', async ({ rea
 
 test('an open export dialog closes when the session locks', async ({ page }) => {
   await page.clock.install()
-  await seedAccounts(page, 'admin')
-  await importDemo(page)
+  await openAs(page, 'admin')
   await search(page, 'سجى ناجي ابو طير')
   await button(page, 'تصدير').click()
   await expect(dialog(page)).toBeVisible()

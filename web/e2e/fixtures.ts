@@ -1,20 +1,8 @@
 import { test as base, expect, type Page } from '@playwright/test'
-import { fileURLToPath } from 'node:url'
-import { hashPassword, type Role, type User } from '../src/auth/accounts.ts'
+import { ACCOUNTS } from '../server/demo-accounts.ts'
+import type { Role } from '../src/auth/accounts.ts'
 
-export const DEMO_INDEX = fileURLToPath(new URL('../../demo-index.sqlite', import.meta.url))
-
-/** Imports the fictional demo index through the home screen's file picker and waits until it is ready. */
-export async function importDemo(page: Page) {
-  await page.goto('/')
-  const button = page.getByRole('button', { name: /استيراد الفهرس|تحديث الفهرس/ })
-  await expect(button).toBeEnabled()
-  const chooser = page.waitForEvent('filechooser')
-  await button.click()
-  await (await chooser).setFiles(DEMO_INDEX)
-  // Generous wait: with many browsers importing in parallel, one import can take well over 5 s.
-  await expect(page.getByRole('status').filter({ hasText: 'اكتمل تحديث الفهرس' })).toBeVisible({ timeout: 30_000 })
-}
+export { ACCOUNTS }
 
 export async function search(page: Page, query: string) {
   const input = page.getByRole('textbox', { name: 'بحث بالاسم أو رقم الهوية' })
@@ -22,29 +10,26 @@ export async function search(page: Page, query: string) {
   await input.press('Enter')
 }
 
-// Fictional test accounts (step 6g). Their passwords are test values for this app only.
-export const ACCOUNTS: Record<Role, { username: string; name: string; password: string }> = {
-  admin: { username: 'mahmoud.a', name: 'محمود أبو طير', password: 'admin-pass-1' },
-  clerk: { username: 'samar.k', name: 'سمر خليل', password: 'samar-pass-1' },
-  hr: { username: 'heba.s', name: 'هبة سالم', password: 'heba-pass-1' },
+/** The access log as the server stores it, oldest first. */
+export async function storedLog(page: Page) {
+  const r = await page.request.get('/__demo/log')
+  return (await r.json()) as { action: string; text: string; file: { name: string; count: number; format: string; masked: boolean } | null }[]
 }
-let seeded: Promise<User[]> | null = null
-const users = () => seeded ??= Promise.all((Object.keys(ACCOUNTS) as Role[]).map(async (role, i): Promise<User> => ({
-  id: `test-${role}`, username: ACCOUNTS[role].username, name: ACCOUNTS[role].name, role, ...(await hashPassword(ACCOUNTS[role].password)),
-  mustChange: false, locked: null, failed: 0, lockedUntil: null, createdAt: Date.UTC(2026, 0, 1 + i), lastLogin: null, note: '',
-})))
 
-/**
- * Puts the three test accounts on the device before the page loads, and signs `as` in (no one when null), once per
- * test: a reload keeps whatever the test changed since.
- */
-export async function seedAccounts(page: Page, as: Role | null) {
-  await page.addInitScript(([list, id]) => {
+/** Opens the app signed in as this role: the server's own sign-in, without the screen. Once per page: a reload keeps
+ *  whatever the test changed since. */
+export async function openAs(page: Page, role: Role) {
+  const { username, password } = ACCOUNTS[role]
+  const r = await page.request.post('/api/login', { data: { username, password }, headers: { origin: new URL(test.info().project.use.baseURL!).origin } })
+  const { user } = (await r.json()).data
+  await page.addInitScript(user => {
     if (sessionStorage.getItem('test.seeded')) return
     sessionStorage.setItem('test.seeded', '1')
-    localStorage.setItem('sjel.users', list)
-    if (id) sessionStorage.setItem('sjel.session', JSON.stringify({ id, sid: 'test', last: Date.now() }))
-  }, [JSON.stringify(await users()), as && `test-${as}`] as const)
+    sessionStorage.setItem('sjel.session', JSON.stringify({ user, locked: false, sid: 'test' }))
+    localStorage.setItem('sjel.active', JSON.stringify({ id: user.id, at: Date.now() }))
+  }, user)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'ابحث في السجل المدني' })).toBeVisible()
 }
 
 /** Signs out from the account menu in the top bar. */
@@ -60,22 +45,21 @@ export async function signIn(page: Page, role: Role, password = ACCOUNTS[role].p
   await page.getByRole('button', { name: 'دخول' }).click()
 }
 
-/** ready: the demo index imported, signed in as the admin. asRole: the same, then signed in as that role instead. */
-export const test = base.extend<{ ready: Page; asRole: (role: Role) => Promise<Page> }>({
+/**
+ * Every test starts on a demo server as new (server/demo.ts): the three accounts, nobody signed in, an empty log.
+ * ready: signed in as the admin. asRole: signed in as that role instead.
+ */
+export const test = base.extend<{ fresh: void; ready: Page; asRole: (role: Role) => Promise<Page> }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads the names in the braces
+  extraHTTPHeaders: async ({}, provide, info) => provide({ 'x-sjel-worker': `w${info.parallelIndex}` }),
+  fresh: [async ({ request }, provide) => {
+    expect((await request.post('/__demo/reset')).ok()).toBe(true)
+    await provide()
+  }, { auto: true }],
   ready: async ({ page }, provide) => {
-    await seedAccounts(page, 'admin')
-    await importDemo(page)
+    await openAs(page, 'admin')
     await provide(page)
   },
-  asRole: async ({ page }, provide) => {
-    await provide(async role => {
-      await seedAccounts(page, 'admin')
-      await importDemo(page)
-      await signOut(page)
-      await signIn(page, role)
-      await expect(page.getByRole('heading', { name: 'ابحث في السجل المدني' })).toBeVisible()
-      return page
-    })
-  },
+  asRole: async ({ page }, provide) => provide(async role => { await openAs(page, role); return page }),
 })
 export { expect }

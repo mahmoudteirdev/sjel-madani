@@ -1,13 +1,10 @@
 // «مؤشرات النجاح» (Phase 2, task 12): how citizen searches went on this device in the last 14 days, from the
 // local event log (src/ui/metrics.ts). The figures cover everyone using this device.
-import { ChartColumn, CircleCheck, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { count } from '../ui/format.ts'
 import { clearEvents, kindText, loadEvents, PERIOD_DAYS, REASONS, summarize, TARGET } from '../ui/metrics.ts'
 import { Empty } from '../ui/Pager.tsx'
 import { toast } from '../ui/toast.ts'
-
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
 
 const pct = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`
 const secs = (ms: number) => `${(Math.round(ms / 100) / 10).toFixed(1)} ث`
@@ -31,19 +28,12 @@ export function Metrics({ tabs }: { tabs: ReactNode }) {
 
   const stat = (head: string, value: string | null, target: string, ok: boolean | null, foot: string | null) => (
     <div className="sm-stat">
-      <div className="sm-stat__head">{head}</div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-        <span className="sm-stat__value">{value ?? '—'}</span>
-        <span className="caption" style={{ color: 'var(--ink-subtle)' }}>{target}</span>
-      </div>
-      <div className="sm-stat__foot" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-        {ok === null ? <span>لا بيانات بعد</span> : ok ? (
-          <span className="sm-badge sm-badge--success"><CircleCheck size={12} {...ic} />ضمن الهدف</span>
-        ) : (
-          <span className="sm-badge sm-badge--warning"><TriangleAlert size={12} {...ic} />دون الهدف</span>
-        )}
-        {foot && <span>{foot}</span>}
-      </div>
+      <div className="mx-stat__name">{head}{foot && <span className="caption">{foot}</span>}</div>
+      <span className="sm-stat__value">{value ?? '—'}</span>
+      <span className="caption mx-stat__target">{target}</span>
+      <span className="mx-stat__state">
+        {ok === null ? 'لا بيانات بعد' : ok ? 'ضمن الهدف' : <span className="sm-badge sm-badge--warning">دون الهدف</span>}
+      </span>
     </div>
   )
 
@@ -64,7 +54,7 @@ export function Metrics({ tabs }: { tabs: ReactNode }) {
       </div>
       {tabs}
 
-      <div className="sm-stats">
+      <div className="sm-panel mx-stats">
         {stat('معدل إتمام البحث', s.completion === null ? null : pct(s.completion), 'الهدف: 95% فأكثر',
           s.completion === null ? null : s.completion >= TARGET.completion,
           s.completion !== null && s.completion < TARGET.completion && s.weakest !== null ? `البحث ب${kindText(s.weakest)} يخفضه` : 'بحث بنتائج انتهى بفتح بطاقة')}
@@ -78,9 +68,9 @@ export function Metrics({ tabs }: { tabs: ReactNode }) {
       <div className="metrics-layout">
         <section className="sm-panel metrics-panel metrics-panel--wide">
           <figure style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <figcaption className="heading">عمليات البحث يوميًا · آخر {PERIOD_DAYS} يومًا</figcaption>
+            <figcaption className="heading">عمليات البحث يوميًا</figcaption>
             {s.searches === 0 ? (
-              <Empty icon={<ChartColumn size={28} {...ic} />} title="لا عمليات بحث بعد" text={`لم يُسجَّل أي بحث في سجل المواطنين على هذا الجهاز في آخر ${PERIOD_DAYS} يومًا.`} />
+              <Empty title="لا عمليات بحث بعد" text={`لم يُسجَّل أي بحث في سجل المواطنين على هذا الجهاز في آخر ${PERIOD_DAYS} يومًا.`} />
             ) : (
               <>
                 <div role="img" className="mx-chart"
@@ -108,7 +98,6 @@ export function Metrics({ tabs }: { tabs: ReactNode }) {
                     ))}
                   </div>
                 </div>
-                <span className="caption" style={{ color: 'var(--ink-subtle)' }}>الأيام من اليمين (الأقدم) إلى اليسار (الأحدث).</span>
               </>
             )}
           </figure>
@@ -137,12 +126,11 @@ export function Metrics({ tabs }: { tabs: ReactNode }) {
       </div>
 
       <div className="caption metrics-note">
-        <ShieldCheck size={16} {...ic} />
         <span style={{ flex: 1 }}>
-          تُقاس المؤشرات من عمليات البحث في سجل المواطنين على هذا الجهاز فقط، ولا يُرسل أي شيء خارجه. يُحفظ السجل 30 يومًا.
+          تُقاس على هذا الجهاز ولا يُرسل أي شيء خارجه. يُحفظ السجل 30 يومًا.
         </span>
         <button type="button" className="sm-btn sm-btn--sm" onClick={clear} disabled={!events.length}>
-          <Trash2 size={14} {...ic} />مسح سجل المؤشرات
+          مسح سجل المؤشرات
         </button>
       </div>
     </main>

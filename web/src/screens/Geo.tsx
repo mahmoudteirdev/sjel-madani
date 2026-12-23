@@ -1,21 +1,20 @@
 // «المستكشف الجغرافي» (Phase 2, task 12): the registry by governorate, then area, then hood, from counts computed
 // when the index is built (geo_counts). An area is listed under each person's own governorate, so the same area
 // can appear under more than one. «البحث في …» opens the citizens search narrowed to the area (and hood).
-import { ChevronLeft, Info, Search } from 'lucide-react'
+import { CaretLeftIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
-import type { GeoResponse, GeoRow, Status } from '../db/protocol.ts'
+import type { GeoResponse, GeoRow } from '../db/protocol.ts'
 import { count } from '../ui/format.ts'
 import { Empty } from '../ui/Pager.tsx'
 import type { GovFilter } from './Results.tsx'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 /** The selection: gov undefined = none picked (null = no governorate); area and hood inside it. */
 export interface GeoSelection { gov?: number | null; area?: number; hood?: number }
 
 interface Props {
-  status: Status | null
   selection: GeoSelection
   onSelect: (s: GeoSelection) => void
   /** Opens the citizens search narrowed to a place. */
@@ -25,20 +24,18 @@ interface Props {
 const govName = (r: GeoRow) => r.name ?? (r.code === null ? 'غير مسجّلة' : `رمز ${r.code}`)
 const areaName = (r: GeoRow) => r.name ?? (r.code === null ? 'المنطقة غير مسجّلة' : `رمز ${r.code}`)
 
-export function Geo({ status, selection, onSelect, onSearchIn }: Props) {
-  const ready = status?.ready === true
+export function Geo({ selection, onSelect, onSearchIn }: Props) {
   const { gov, area, hood } = selection
   const [data, setData] = useState<GeoResponse | { error: string } | null>(null)
 
   useEffect(() => {
-    if (!ready) return
     let live = true
     db.geo(gov, area).then(d => { if (live) setData(d) }, (e: Error) => { if (live) setData({ error: e.message }) })
     return () => { live = false }
-  }, [ready, gov, area])
+  }, [gov, area])
 
   const geo = data && 'govs' in data ? data : null
-  const error = data && 'error' in data ? data.error : status && !ready ? 'الفهرس المحلي غير جاهز.' : null
+  const error = data && 'error' in data ? data.error : null
   const govRow = gov === undefined ? undefined : geo?.govs.find(r => r.code === gov)
   // Until the counts for a new selection arrive, the previous ones stay on screen (aria-busy).
   const areas = gov !== undefined && geo?.areas ? geo.areas : null
@@ -58,26 +55,21 @@ export function Geo({ status, selection, onSelect, onSearchIn }: Props) {
 
   return (
     <main className="app-page family-page" aria-busy={busy && !error}>
-      <div className="app-page__head">
-        <h1 className="title-lg" style={{ margin: 0 }}>المستكشف الجغرافي</h1>
-        <span className="body-sm" style={{ color: 'var(--ink-muted)' }}>تصفح السجل حسب المحافظة ثم المنطقة ثم الحي</span>
-      </div>
+      <h1 className="title-lg results-head" style={{ margin: 0 }}>المستكشف الجغرافي</h1>
       {error ? (
-        <Empty icon={<Info size={28} {...ic} />} title="تعذّر عرض الصفحة" text={error} />
+        <Empty title="تعذّر عرض الصفحة" text={error} />
       ) : (
         <>
-          <nav aria-label="المستوى" className="body-sm geo-crumbs">
-            {gov === undefined ? <span aria-current="page">كل المحافظات</span> : (
-              <a href="/" onClick={e => { e.preventDefault(); onSelect({}) }}>كل المحافظات</a>
-            )}
+          {gov !== undefined && <nav aria-label="المستوى" className="body-sm geo-crumbs">
+            <a href="/" onClick={e => { e.preventDefault(); onSelect({}) }}>كل المحافظات</a>
             {govRow && <>
-              <ChevronLeft size={14} {...ic} />
+              <CaretLeftIcon size={14} {...ic} />
               {area === undefined ? <span aria-current="page">{govName(govRow)}</span> : (
                 <a href="/" onClick={e => { e.preventDefault(); onSelect({ gov }) }}>{govName(govRow)}</a>
               )}
             </>}
-            {areaRow && <><ChevronLeft size={14} {...ic} /><span aria-current="page">{areaName(areaRow)}</span></>}
-          </nav>
+            {areaRow && <><CaretLeftIcon size={14} {...ic} /><span aria-current="page">{areaName(areaRow)}</span></>}
+          </nav>}
 
           <div className="geo-layout">
             <section className="sm-panel geo-panel" aria-labelledby="geo-govs">
@@ -91,16 +83,14 @@ export function Geo({ status, selection, onSelect, onSearchIn }: Props) {
                   action={r => (
                     <button type="button" className="sm-btn sm-btn--sm sm-btn--ghost" aria-label={`مناطق ${govName(r)}`} aria-pressed={gov === r.code}
                       onClick={() => onSelect({ gov: r.code })}>
-                      المناطق<ChevronLeft size={12} {...ic} />
+                      المناطق<CaretLeftIcon size={12} {...ic} />
                     </button>
                   )}
                 />
               ) : <Skeleton />}
             </section>
 
-            {gov === undefined ? (
-              <Hint text="اختر «المناطق» لمحافظة لعرض مناطقها وأعداد سكانها." />
-            ) : (
+            {gov !== undefined && (
               <section className="sm-panel geo-panel geo-panel--wide" aria-labelledby="geo-areas">
                 <h2 id="geo-areas" className="heading geo-panel__title">مناطق {govRow ? govName(govRow) : '…'}</h2>
                 {areas ? (
@@ -117,14 +107,9 @@ export function Geo({ status, selection, onSelect, onSearchIn }: Props) {
               </section>
             )}
 
-            {gov !== undefined && (area === undefined || !areaRow ? (
-              <Hint text="اختر منطقة لعرض أحيائها والبحث فيها." />
-            ) : (
+            {areaRow && (
               <aside ref={asideRef} className="sm-panel geo-aside" aria-labelledby="geo-area">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span className="caption" style={{ color: 'var(--ink-subtle)' }}>{govRow ? govName(govRow) : ''} · المنطقة المحددة</span>
-                  <h2 id="geo-area" className="title" style={{ margin: 0 }}>{areaName(areaRow)}</h2>
-                </div>
+                <h2 id="geo-area" className="title" style={{ margin: 0 }}>{areaName(areaRow)}</h2>
                 <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                   <Figure label="مواطنون" n={areaRow.n} />
                   <Figure label="موظفون" n={areaRow.emps} />
@@ -148,14 +133,14 @@ export function Geo({ status, selection, onSelect, onSearchIn }: Props) {
                   </div>
                 )}
                 <button type="button" className="sm-btn sm-btn--primary" onClick={search} disabled={!govRow}>
-                  <Search size={16} {...ic} />البحث في {areaName(areaRow)}{hood !== undefined && <> · حي {hood}</>}
+                  البحث في {areaName(areaRow)}{hood !== undefined && <> · حي {hood}</>}
                 </button>
               </aside>
-            ))}
+            )}
           </div>
-          <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
-            الأشرطة تُقارن داخل الجدول نفسه فقط. المنطقة تُعرض تحت محافظة كل شخص، فقد تظهر المنطقة نفسها في أكثر من محافظة.
-          </p>
+          {gov !== undefined && <p className="caption" style={{ margin: 0, color: 'var(--ink-subtle)' }}>
+            قد تظهر المنطقة نفسها في أكثر من محافظة، لأنها تُعرض تحت محافظة كل شخص.
+          </p>}
         </>
       )}
     </main>
@@ -199,13 +184,7 @@ function GeoTable({ caption, rows, name, selected, action, pick }: {
 const Figure = ({ label, n }: { label: string; n: number }) => (
   <div style={{ display: 'flex', flexDirection: 'column' }}>
     <span className="caption" style={{ color: 'var(--ink-subtle)' }}>{label}</span>
-    <b className="num" style={{ fontSize: 24 }}>{count(n)}</b>
-  </div>
-)
-
-const Hint = ({ text }: { text: string }) => (
-  <div className="sm-panel geo-hint">
-    <Info size={18} {...ic} /><span className="body-sm">{text}</span>
+    <b className="num" style={{ fontSize: 'var(--text-xl)' }}>{count(n)}</b>
   </div>
 )
 

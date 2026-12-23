@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { PublicUser } from '../auth/accounts.ts'
-import { auditFile, signedIn } from '../auth/audit.ts'
+import { signedIn } from '../auth/session.ts'
 import { db } from '../db/client.ts'
 import { nextRef } from './export.ts'
 import { getDevice } from '../ui/settings.ts'
@@ -20,7 +20,7 @@ let busy = false
  * Logs the print, then opens the print dialog with the sheet. The browser does not say whether the user went on to
  * print, so the log has every sheet that was sent to the dialog. id: the person's ID, for a sheet about one person.
  */
-export async function printSheet({ about, count, id = null, sheet }: { about: string; count: number; id?: string | null; sheet: (meta: PrintMeta) => ReactElement }) {
+export async function printSheet({ about, count, id, sheet }: { about: string; count: number; id?: string; sheet: (meta: PrintMeta) => ReactElement }) {
   // A double click is one print: two at once would put two sheets on the page under one reference.
   if (busy) return
   busy = true
@@ -28,10 +28,10 @@ export async function printSheet({ about, count, id = null, sheet }: { about: st
     cleanup?.()
     const user = signedIn()
     if (!user) return
-    const status = await db.status()
+    const { builtAt } = await db.stats()
     const now = new Date()
     const ref = nextRef(now)
-    await auditFile('print', `${about} · ${ref}`, { name: ref, count, format: 'print', masked: false }, id)
+    await db.log('print', `${about} · ${ref}`, { name: ref, count, format: 'print', masked: false }, id)
 
     const host = document.createElement('div')
     host.className = 'print-root'
@@ -39,7 +39,7 @@ export async function printSheet({ about, count, id = null, sheet }: { about: st
     document.body.append(host)
     const root = createRoot(host)
     flushSync(() => root.render(sheet({
-      ref, user, device: getDevice().name, indexDate: status.ready ? status.builtAt.slice(0, 10) : '—',
+      ref, user, device: getDevice().name, indexDate: builtAt.slice(0, 10),
       at: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`,
     })))
     // The title is the browser's page header and the PDF's file name: the reference, never a name or an ID.

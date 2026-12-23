@@ -1,15 +1,15 @@
 // The side drawer frame shared by the person and employee cards: bar (close, position, prev/next),
 // keyboard (Esc closes, ↑/↓ move between results), and, below 1024px where it covers the page,
 // an inert page behind it (step 11). The scrim stays clickable and toasts stay announced.
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { CaretDownIcon, CaretUpIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { count } from '../ui/format.ts'
 import { useMedia } from '../ui/useMedia.ts'
 
-const ic = { strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { 'aria-hidden': true } as const
 
 export interface DrawerNav {
-  /** Position in all results (from 1) and the total, for «نتائج البحث · 3 من 38». */
+  /** Position in all results (from 1) and the total, for «3 من 38». */
   position: number
   total: number
   onPrev: (() => void) | null
@@ -17,7 +17,7 @@ export interface DrawerNav {
   onClose: () => void
 }
 
-export function DrawerShell(p: DrawerNav & { label: string; crumb: string; children: ReactNode }) {
+export function DrawerShell(p: DrawerNav & { label: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null)
   const overlay = useMedia('(max-width: 1023px)')
   useEffect(() => {
@@ -45,11 +45,11 @@ export function DrawerShell(p: DrawerNav & { label: string; crumb: string; child
       }}
     >
       <div className="sm-drawer__bar">
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="إغلاق" onClick={p.onClose}><X size={16} {...ic} /></button>
-        <span className="sm-drawer__crumb">{p.crumb} · <span className="num sm-num">{count(p.position)}</span> من <span className="num sm-num">{count(p.total)}</span></span>
+        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="إغلاق" onClick={p.onClose}><XIcon size={16} {...ic} /></button>
+        <span className="sm-drawer__crumb"><span className="num sm-num">{count(p.position)}</span> من <span className="num sm-num">{count(p.total)}</span></span>
         <span style={{ flex: 1 }} />
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="السابق" disabled={!p.onPrev} onClick={p.onPrev ?? undefined}><ChevronUp size={16} {...ic} /></button>
-        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="التالي" disabled={!p.onNext} onClick={p.onNext ?? undefined}><ChevronDown size={16} {...ic} /></button>
+        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="السابق" disabled={!p.onPrev} onClick={p.onPrev ?? undefined}><CaretUpIcon size={16} {...ic} /></button>
+        <button type="button" className="sm-btn sm-btn--ghost sm-btn--icon sm-btn--sm" aria-label="التالي" disabled={!p.onNext} onClick={p.onNext ?? undefined}><CaretDownIcon size={16} {...ic} /></button>
       </div>
       {p.children}
     </aside>

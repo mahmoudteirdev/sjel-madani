@@ -1,5 +1,5 @@
 // سجل مدني · الاستعلام من الفهرس (scripts/build.ts). يعمل مع أي محرك SQLite عبر RunSql:
-// node:sqlite في الاختبارات، و sqlite-wasm في المتصفح.
+// node:sqlite في الاختبارات.
 // النتائج تطابق search() في src/search/search.ts (انظر scripts/build.test.ts).
 import { isIdQuery, normalize, suggestWith, tokens, validate } from '../search/search.ts'
 

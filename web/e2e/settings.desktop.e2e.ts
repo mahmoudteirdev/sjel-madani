@@ -1,14 +1,13 @@
 // The device's settings (Phase 2, task 4): the admin only, on the desktop.
 import type { Page } from '@playwright/test'
-import { expect, importDemo, search, seedAccounts, signIn, signOut, test } from './fixtures.ts'
+import { expect, search, openAs, signIn, signOut, test } from './fixtures.ts'
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'التنقل الرئيسي' }).getByRole('link', { name })
 const DAY = 86_400_000
 
 test('the idle lock follows the admin\'s choice, for every user', async ({ page }) => {
   await page.clock.install()
-  await seedAccounts(page, 'admin')
-  await importDemo(page)
+  await openAs(page, 'admin')
   await nav(page, 'الإعدادات').click()
   await page.getByRole('group', { name: 'قفل الجلسة بعد الخمول' }).getByRole('button', { name: 'دقيقتين' }).click()
   await signOut(page)
@@ -22,11 +21,10 @@ test('the idle lock follows the admin\'s choice, for every user', async ({ page 
   await expect(page.getByText(/قُفلت بعد دقيقتين/)).toBeVisible()
 })
 
-test('an old index is announced after the chosen days; a bad number is not saved', async ({ page }) => {
+test('old data is announced after the chosen days; a bad number is not saved', async ({ page }) => {
   await page.clock.install({ time: Date.now() + 10 * DAY })
-  await seedAccounts(page, 'admin')
-  await importDemo(page)
-  const banner = page.getByText(/الفهرس قديم/)
+  await openAs(page, 'admin')
+  const banner = page.getByText(/بيانات السجل قديمة/)
   await search(page, '401237958')
   await expect(page.locator('.row-open')).toHaveCount(1)
   await expect(banner).toHaveCount(0)
@@ -73,14 +71,9 @@ test('larger text and privacy mode never reach the paper', async ({ ready: page 
   expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length).toBe(1)
 })
 
-test('the index check, and the palette switches privacy mode', async ({ ready: page }) => {
+test('the size of the registry, and the palette switches privacy mode', async ({ ready: page }) => {
   await nav(page, 'الإعدادات').click()
-  await expect(page.getByText('مواطن ·')).toContainText('2,049')
-  await page.getByRole('button', { name: 'فحص الآن' }).click()
-  await expect(page.getByText('سليم ·')).toBeVisible()
-  await page.reload()
-  await nav(page, 'الإعدادات').click()
-  await expect(page.getByText('سليم ·')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'بيانات السجل' })).toContainText('2,049')
 
   await page.keyboard.press('Control+k')
   await page.getByRole('option', { name: 'تشغيل وضع الخصوصية' }).click()
@@ -161,8 +154,7 @@ test('table density applies to every data table', async ({ ready: page }) => {
 test('a change in one tab reaches the other, and neither undoes it', async ({ ready: page, context }) => {
   await nav(page, 'الإعدادات').click()
   const other = await context.newPage()
-  await seedAccounts(other, 'admin')
-  await other.goto('/')
+  await openAs(other, 'admin')
   await nav(other, 'الإعدادات').click()
   const privacy = (p: Page) => p.getByRole('switch', { name: 'وضع الخصوصية' })
   await privacy(other).click()

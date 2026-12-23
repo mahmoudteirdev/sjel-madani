@@ -76,6 +76,8 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await openBulk(page)
     await area(page).fill(LIST)
+    // The button fades from disabled to enabled: half-way colors are not what anyone reads.
+    await page.getByRole('button', { name: /^مطابقة/ }).evaluate(b => Promise.all(b.getAnimations().map(x => x.finished)))
     await axe('bulk input')
     await page.getByRole('button', { name: /^مطابقة/ }).click()
     await expect(stat(page, 'مطابق')).toHaveText('3')

@@ -1,7 +1,7 @@
 // A national ID on screen. In privacy mode it is masked, with «إظهار»: the full number shows for 10 seconds.
-import { Eye, EyeOff } from 'lucide-react'
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { maskId } from '../auth/log.ts'
+import { maskId } from '../auth/entry.ts'
 import { formatId } from '../search/search.ts'
 import { usePrefs } from './settings.ts'
 
@@ -29,7 +29,7 @@ export function IdText({ id, style }: { id: string; style?: CSSProperties }) {
         title={shown ? 'إخفاء' : 'إظهار'}
         onClick={e => { e.stopPropagation(); setRevealed(shown ? null : id) }}
       >
-        {shown ? <EyeOff size={14} strokeWidth={1.75} aria-hidden /> : <Eye size={14} strokeWidth={1.75} aria-hidden />}
+        {shown ? <EyeSlashIcon size={14} aria-hidden /> : <EyeIcon size={14} aria-hidden />}
       </button>
     </span>
   )

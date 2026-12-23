@@ -1,7 +1,7 @@
 // «الإعدادات» (Phase 2, task 4) on desktop and phone: every setting is proven by what it changes elsewhere.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, importDemo, search, seedAccounts, signIn, signOut, test } from './fixtures.ts'
+import { expect, search, openAs, signIn, signOut, test } from './fixtures.ts'
 
 const SAJA = 'سجى ناجي محمد ابو طير'
 const openSettings = async (page: Page) => {
@@ -168,8 +168,7 @@ test('privacy mode: no full ID on any screen', async ({ ready: page }) => {
 
 test('privacy mode: «إظهار» shows one ID for 10 seconds; the field shows an ID only while typing', async ({ page }) => {
   await page.clock.install()
-  await seedAccounts(page, 'admin')
-  await importDemo(page)
+  await openAs(page, 'admin')
   await openSettings(page)
   await page.getByRole('switch', { name: 'وضع الخصوصية' }).click()
   await search2(page, 'سجى ناجي ابو طير')
@@ -204,7 +203,7 @@ test('clerks see their own settings only', async ({ asRole }) => {
   for (const name of [/قفل الجلسة/]) await expect(page.getByRole('group', { name })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: /شارة «موظف»|الملفات المصدّرة/ })).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'اسم الجهاز' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /فحص الآن|تحديث الفهرس/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'بيانات السجل' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'سجل التصدير' })).toHaveCount(0)
 })
 
@@ -217,7 +216,7 @@ test('phone: «المزيد» leads to the export log; the device settings stay 
   await file
   await openSettings(page)
   await expect(page.getByRole('link', { name: 'المزيد' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByText('إعدادات الفهرس والجهاز وإدارة المستخدمين من شاشة الكمبيوتر.')).toBeVisible()
+  await expect(page.getByText('إعدادات الجهاز وإدارة المستخدمين من شاشة الكمبيوتر.')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'اسم الجهاز' })).toHaveCount(0)
   await page.getByRole('button', { name: 'سجل التصدير' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'سجل التصدير' })).toBeVisible()
