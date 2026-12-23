@@ -1,0 +1,12 @@
+{
+  "name": "Sjel Madani",
+  "nativeName": "سجل مدني",
+  "tagline": "Arabic-first civil registry and employee directory search, with roles, limits and a full access log",
+  "theme": "graphite",
+  "chips": ["React 19", "PostgreSQL", "Arabic RTL", "Demo data"],
+  "floating": ["SMART MATCH", "ACCESS LOG", "3 ROLES"],
+  "ticker": ["SEARCH BY NAME OR ID", "FAMILY AND HOUSEHOLD LINKS", "EVERY VIEW IS LOGGED", "EXCEL AND A4 EXPORT", "LIGHT AND DARK"],
+  "letter": "س",
+  "colors": { "deep": "#0A1424", "ink": "#0F2747", "end": "#16365F", "glow": "#1D4A83", "line": "#2C4468", "soft": "#A2C2EF", "accent": "#3CC9A6" },
+  "mark": null
+}
