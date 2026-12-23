@@ -1,0 +1,66 @@
+# Builds the Android app, signs it, and publishes it as a preview release.
+# Start it by pushing a tag that matches the version in mobile/app.json:  git tag android-v0.1.0 && git push origin android-v0.1.0
+name: Android release
+
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: write # creates the release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      NODE_ENV: production
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Check that the tag matches the version
+        run: |
+          version=$(node -p "require('./app.json').expo.version")
+          test "$GITHUB_REF_NAME" = "android-v$version" || { echo "Tag $GITHUB_REF_NAME, but mobile/app.json says $version"; exit 1; }
+          echo "APK=sjel-madani-$version.apk" >> "$GITHUB_ENV"
+
+      - run: npm ci --include=dev
+      - run: npx tsc --noEmit
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: Build
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain
+
+      # Gradle signs with the public debug key; this replaces it with ours.
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          key="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$key"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias sjel-madani --ks-pass env:KEYSTORE_PASSWORD --out "$APK" android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs "$APK" | tee certs.txt
+          grep -q "CN=Sjel Madani" certs.txt
+          sha256sum "$APK" > SHA256SUMS.txt
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS.txt --prerelease --title "Android ${GITHUB_REF_NAME#android-v} (preview)" --notes-file RELEASE_NOTES.md

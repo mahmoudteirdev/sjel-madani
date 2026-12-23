@@ -7,7 +7,7 @@
   <a href="https://sjel-madani.vercel.app"><img src="https://img.shields.io/badge/live%20demo-sign--in%20required-0E7A62?style=flat-square&logo=vercel&logoColor=white" alt="Live demo: sign-in required" /></a>
   <img src="https://img.shields.io/badge/React-19-1D4A83?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/PostgreSQL-Neon-1D4A83?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL on Neon" />
-  <img src="https://img.shields.io/badge/Android%20app-in%20progress-B45309?style=flat-square&logo=android&logoColor=white" alt="Android app: in progress" />
+  <a href="https://github.com/mahmoudteirdev/sjel-madani/releases"><img src="https://img.shields.io/badge/Android%20app-preview%200.1.0-B45309?style=flat-square&logo=android&logoColor=white" alt="Android app: preview 0.1.0" /></a>
   <img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-39414C?style=flat-square" alt="License: All Rights Reserved" />
 </p>
 
@@ -42,19 +42,19 @@
 <a id="visual-preview"></a>
 ## Visual Preview 📸
 
-Real screenshots of the web app, taken on the fictional demo data.
+Real screenshots of the web app on fictional demo data. Screens that show people's records are left out on purpose.
 
-| Search results with the person card |
-| :---: |
-| <img src="docs/screenshots/desktop-results.png" alt="Search results with the person card open" width="100%" /> |
-
-| Dark theme | Access log (admin) |
+| Home | Geographic explorer |
 | :---: | :---: |
-| <img src="docs/screenshots/desktop-results-dark.png" alt="Search results in the dark theme" width="100%" /> | <img src="docs/screenshots/desktop-access-log.png" alt="The access log in the admin area" width="100%" /> |
+| <img src="docs/screenshots/desktop-home.png" alt="Home with the search bar" width="100%" /> | <img src="docs/screenshots/desktop-geo.png" alt="Geographic explorer: counts by governorate, area and neighbourhood" width="100%" /> |
 
-| Phone: home | Phone: results | Phone: person card |
+| Sign-in | Dark theme |
+| :---: | :---: |
+| <img src="docs/screenshots/desktop-sign-in.png" alt="Sign-in screen" width="100%" /> | <img src="docs/screenshots/desktop-geo-dark.png" alt="Geographic explorer in the dark theme" width="100%" /> |
+
+| Phone: sign-in | Phone: home | Phone: geographic explorer |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/mobile-home.png" alt="Home on a phone" width="240" /> | <img src="docs/screenshots/mobile-results.png" alt="Results on a phone" width="240" /> | <img src="docs/screenshots/mobile-person.png" alt="Person card on a phone" width="240" /> |
+| <img src="docs/screenshots/mobile-sign-in.png" alt="Sign-in on a phone" width="240" /> | <img src="docs/screenshots/mobile-home.png" alt="Home on a phone" width="240" /> | <img src="docs/screenshots/mobile-geo.png" alt="Geographic explorer on a phone" width="240" /> |
 
 ---
 
@@ -212,6 +212,8 @@ npm run build       # typecheck and production build
 
 ### Mobile App
 
+A signed preview APK for Android 7 and later is on the [Releases page](https://github.com/mahmoudteirdev/sjel-madani/releases). GitHub Actions builds and signs it from [`android-release.yml`](.github/workflows/android-release.yml) when a tag such as `android-v0.1.0` is pushed. To build it yourself:
+
 The app takes its search rules, role rules and colours straight from `web/src`, and signs in to the live site.
 
 ```bash
@@ -243,7 +245,7 @@ npx expo run:android
 ## Status, License & GitHub Stats 📈
 
 - **Web app and API:** working, published with fictional data.
-- **Android app:** in progress. Sign-in and the first search screen are written; testing on a phone comes next.
+- **Android app:** early preview with sign-in and citizens search. It has not been tested on a phone yet.
 - **License:** All Rights Reserved © Mahmoud Teir. The bundled IBM Plex Sans Arabic and JetBrains Mono fonts are under the SIL Open Font License 1.1.
 
 <p align="center">

@@ -73,16 +73,16 @@ export function age(dob: string, now = new Date()): string | null {
   return `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'سنوات' : 'سنة'}`
 }
 
-const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
-
-/** «قبل 4 دقائق»، «أمس»… بأرقام لاتينية. */
 /** The index counts as old (issue #3, step 10) once it was built more than this many days ago. */
 export const isStale = (builtAt: string, days: number, now = Date.now()): boolean => now - Date.parse(builtAt) > days * 86_400_000
 
 /** After «بعد»: «دقيقتين»، «5 دقائق»، «15 دقيقة». */
 export const minutes = (n: number) => (n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : `${n} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`)
 
+/** «قبل 4 دقائق»، «أمس»… بأرقام لاتينية. */
 export function ago(at: number, now = Date.now()): string {
+  // Made here, not when the file loads: the mobile app uses this file too, and its engine has no RelativeTimeFormat.
+  const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
   const s = Math.round((at - now) / 1000)
   const abs = Math.abs(s)
   if (abs < 60) return rtf.format(0, 'second')
