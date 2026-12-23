@@ -74,7 +74,7 @@
   color: var(--ink-subtle); box-shadow: var(--shadow-xs);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.sm-input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.sm-input:has(:is(input, select, textarea):focus) { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .sm-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: var(--text-sm); height: 100%; }
 .sm-input input::placeholder { color: var(--ink-subtle); }
 .sm-input--sm { height: var(--control-sm); }
@@ -162,7 +162,7 @@
   background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md); color: var(--ink-subtle);
 }
-.sm-search:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus), var(--shadow-md); }
+.sm-search:has(:is(input, select, textarea):focus) { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus), var(--shadow-md); }
 .sm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: var(--text-lg); color: var(--ink); height: 100%; }
 .sm-search input::placeholder { color: var(--ink-subtle); }
 .sm-search--md { height: var(--control-lg); border-radius: var(--radius-md); box-shadow: var(--shadow-xs); }

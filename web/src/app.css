@@ -13,6 +13,8 @@ body { margin: 0; min-height: calc(100vh / var(--zoom)); }
 /* Gaps in the design system, filled with existing tokens (to be added to bundle.css):
    - search bar error state: the spec names `is-err` (danger border) but bundle.css has no rule;
    - unavailable nav items and chips: the spec asks for ink-disabled + aria-disabled. */
+/* The box around a field shows its focus; the field's own outline would draw a second frame inside it. */
+.sm-root :is(.sm-input, .sm-search) :is(input, select, textarea):focus-visible { outline: none; }
 .sm-search.is-err, .sm-search.is-err:focus-within { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger), var(--shadow-md); }
 .sm-webbar__nav a[aria-disabled="true"] { color: var(--ink-disabled); cursor: not-allowed; }
 .sm-chip[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
