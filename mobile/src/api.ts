@@ -1,0 +1,94 @@
+// The server, as the app uses it: the same requests as the website (web/src/db/client.ts). A phone has no browser to
+// keep the session, so the app reads it from the answer, stores it encrypted, and sends it with each request.
+import * as SecureStore from 'expo-secure-store'
+import { useSyncExternalStore } from 'react'
+import type { LoginResult, PublicUser } from '@web/auth/accounts.ts'
+import { TEXT, type Ended, type FindResponse } from '@web/db/protocol.ts'
+
+const SERVER = 'https://sjel-madani.vercel.app'
+const TIMEOUT_MS = 60_000
+const KEY = 'session'
+
+interface Session { user: PublicUser; cookie: string }
+interface State { session: Session | null; notice: string | null }
+
+const read = (): Session | null => {
+  try { return JSON.parse(SecureStore.getItem(KEY) ?? 'null') } catch { return null }
+}
+let state: State = { session: read(), notice: null }
+const listeners = new Set<() => void>()
+function set(session: Session | null, notice: string | null = null) {
+  state = { session, notice }
+  if (session) SecureStore.setItem(KEY, JSON.stringify(session))
+  else SecureStore.deleteItemAsync(KEY).catch(() => {})
+  for (const l of listeners) l()
+}
+/** Who is signed in, and why the last session ended. */
+export const useSession = () => useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, () => state)
+
+const ENDED: Record<Ended, string> = {
+  'signed-out': 'انتهت الجلسة. سجّل الدخول من جديد.',
+  unusual: 'قُفل الحساب تلقائيًا بعد نشاط غير معتاد. اطلب من مدير النظام فتحه.',
+  'must-change': '',
+}
+
+/** The session cookie of an answer: undefined when it sets none. */
+function cookieOf(res: Response): string | undefined {
+  return /(?:^|[,\s])((?:__Secure-)?sjel\.session_token=[^;,\s]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1]
+}
+
+async function send<T>(name: string, body: object, as: Session | null): Promise<{ data: T; cookie?: string }> {
+  let res: Response
+  let answer: { data?: unknown; error?: string; message?: string }
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS)
+  try {
+    res = await fetch(`${SERVER}/api/${name}`, {
+      method: 'POST', body: JSON.stringify(body), signal: stop.signal, credentials: 'omit',
+      headers: { 'content-type': 'application/json', ...(as && { cookie: as.cookie, 'x-sjel-user': as.user.id }) },
+    })
+    answer = await res.json()
+  } catch {
+    throw new Error(TEXT.offline)
+  } finally {
+    clearTimeout(timer)
+  }
+  if (res.status === 200) return { data: answer.data as T, cookie: cookieOf(res) }
+  const why = answer.error ?? 'failed'
+  // An answer to an earlier session says nothing about the one that is open now.
+  if (as && as.user.id === state.session?.user.id && as.cookie === state.session.cookie) {
+    if (why === 'must-change') set({ ...as, user: { ...as.user, mustChange: true } })
+    else if (res.status === 401) set(null, ENDED[why as Ended] ?? ENDED['signed-out'])
+  }
+  throw new Error(answer.message ?? TEXT[why] ?? TEXT.failed)
+}
+
+async function call<T>(name: string, body: object = {}): Promise<T> {
+  const as = state.session
+  if (!as) throw new Error(TEXT['signed-out'])
+  const { data, cookie } = await send<T>(name, body, as)
+  if (cookie && cookie !== as.cookie && state.session?.cookie === as.cookie) set({ ...state.session, cookie })
+  return data
+}
+
+export const api = {
+  login: async (username: string, password: string): Promise<LoginResult> => {
+    const { data, cookie } = await send<LoginResult>('login', { username, password }, null)
+    if (data.ok) {
+      if (!cookie) throw new Error(TEXT.failed)
+      set({ user: data.user, cookie })
+    }
+    return data
+  },
+  /** The phone forgets the session at once; without a connection the server ends it by itself within the hour. */
+  logout: () => {
+    const as = state.session
+    set(null)
+    if (as) send('logout', {}, as).catch(() => {})
+  },
+  password: async (password: string) => {
+    const user = await call<PublicUser>('password', { password })
+    if (state.session) set({ ...state.session, user })
+  },
+  find: (query: string, offset = 0) => call<FindResponse>('find', { query, smart: true, offset }),
+}
