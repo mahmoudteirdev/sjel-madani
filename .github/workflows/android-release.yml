@@ -1,4 +1,4 @@
-# Builds the Android app, signs it, and publishes it as a release.
+# Builds the Android app for 64-bit and for 32-bit phones, signs both files, and publishes them as a release.
 # Start it by pushing a tag that matches the version in mobile/app.json:  git tag android-v0.1.0 && git push origin android-v0.1.0
 name: Android release
 
@@ -35,7 +35,7 @@ jobs:
         run: |
           version=$(node -p "require('./app.json').expo.version")
           test "$GITHUB_REF_NAME" = "android-v$version" || { echo "Tag $GITHUB_REF_NAME, but mobile/app.json says $version"; exit 1; }
-          echo "APK=sjel-madani-$version.apk" >> "$GITHUB_ENV"
+          echo "APK=sjel-madani-$version" >> "$GITHUB_ENV"
 
       - run: npm ci --include=dev
       - run: npx tsc --noEmit
@@ -43,7 +43,11 @@ jobs:
 
       - name: Build
         working-directory: mobile/android
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain
+        run: |
+          for phone in 64bit:arm64-v8a 32bit:armeabi-v7a; do
+            ./gradlew :app:assembleRelease -PreactNativeArchitectures=${phone#*:} --console=plain
+            mv app/build/outputs/apk/release/app-release.apk ../unsigned-${phone%:*}.apk
+          done
 
       # Gradle signs with the public debug key; this replaces it with ours.
       - name: Sign
@@ -55,12 +59,17 @@ jobs:
           trap 'rm -f "$key"' EXIT
           echo "$KEYSTORE_BASE64" | base64 -d > "$key"
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias sjel-madani --ks-pass env:KEYSTORE_PASSWORD --out "$APK" android/app/build/outputs/apk/release/app-release.apk
-          "$tools/apksigner" verify --print-certs "$APK" | tee certs.txt
-          grep -q "CN=Sjel Madani" certs.txt
-          sha256sum "$APK" > SHA256SUMS.txt
+          for phone in 64bit:arm64-v8a 32bit:armeabi-v7a; do
+            out="$APK-${phone%:*}.apk"
+            "$tools/apksigner" sign --ks "$key" --ks-key-alias sjel-madani --ks-pass env:KEYSTORE_PASSWORD --out "$out" "unsigned-${phone%:*}.apk"
+            "$tools/apksigner" verify --print-certs "$out" | tee certs.txt
+            grep -q "CN=Sjel Madani" certs.txt
+            # Each file holds the code of its own kind of phone and no other.
+            test "$(unzip -Z1 "$out" | grep '^lib/' | cut -d/ -f2 | sort -u)" = "${phone#*:}"
+          done
+          sha256sum "$APK"-*.apk > SHA256SUMS.txt
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS.txt --title "Android ${GITHUB_REF_NAME#android-v} (preview)" --notes-file RELEASE_NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" "$APK"-*.apk SHA256SUMS.txt --title "Android ${GITHUB_REF_NAME#android-v} (preview)" --notes-file RELEASE_NOTES.md

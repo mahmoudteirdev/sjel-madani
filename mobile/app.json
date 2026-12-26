@@ -3,13 +3,13 @@
     "name": "سجل مدني",
     "slug": "sjel-madani",
     "scheme": "sjelmadani",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.sjelmadani.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": { "backgroundColor": "#16365f", "foregroundImage": "./assets/icon-foreground.png" }
