@@ -45,6 +45,9 @@ export function Exports() {
             <table className="sm-table exports-table">
               <thead><tr>{['الملف', 'السجلات', 'الصيغة', 'الوقت', 'المستخدم', 'الهوية'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
               <tbody>
+                {!rows && Array.from({ length: 5 }, (_, i) => (
+                  <tr key={i} aria-hidden="true">{[220, 40, 40, 90, 90, 80].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}</tr>
+                ))}
                 {(list ?? []).slice(page * pageSize, (page + 1) * pageSize).map(e => (
                     <tr key={e.seq}>
                       <td>

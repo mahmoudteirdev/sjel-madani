@@ -1,7 +1,7 @@
 // شاشة النتائج (الويب): شريط البحث، أجزاء الاستعلام، رقائق المحافظة، الجدول بصفحات (عددها من الإعدادات).
 // الدرج (بطاقة الشخص) في الخطوة 4c، والنسخ والإشعارات في 4d، وبطاقات الجوال في 4e.
 import { WarningIcon, XIcon } from '@phosphor-icons/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { GOV_COUNTS_MAX } from '../db/query.ts'
 import type { FindResponse, GovCount, IndexStats, PersonRow, Place } from '../db/protocol.ts'
@@ -110,14 +110,14 @@ export function Results(p: Props) {
 
   // Up to two people picked for «مقارنة»; kept across pages and filters of the same search.
   const [picked, setPicked] = useState<{ rid: number; name: string }[]>([])
-  const pick = (row: PersonRow) => setPicked(ps => ps.some(x => x.rid === row.rid) ? ps.filter(x => x.rid !== row.rid)
-    : ps.length < 2 ? [...ps, { rid: row.rid, name: [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ') }] : ps)
+  const pick = useCallback((row: PersonRow) => setPicked(ps => ps.some(x => x.rid === row.rid) ? ps.filter(x => x.rid !== row.rid)
+    : ps.length < 2 ? [...ps, { rid: row.rid, name: [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ') }] : ps), [])
   const pickProps = (row: PersonRow) => {
     const on = picked.some(x => x.rid === row.rid)
-    return { picked: on, pickDisabled: !on && picked.length >= 2, onPick: () => pick(row) }
+    return { picked: on, pickDisabled: !on && picked.length >= 2, onPick: pick }
   }
 
-  const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
+  const { open, openAt, select, close, setButton } = useRowSelection(key, res?.people.length ?? 0, res && p.openRid !== undefined ? res.people.findIndex(r => r.rid === p.openRid) : -1)
 
   const exportAbout = `نتائج «${isIdQuery(query) ? maskId(query.replace(/\s/g, '')) : query}»`
     + (filter?.place ? ` · المنطقة: ${filter.place.label}` : filter ? ` · المحافظة: ${govLabel(counts?.find(c => c.gov === filter.gov), filter.gov)}` : '')
@@ -255,7 +255,7 @@ export function Results(p: Props) {
               <ul className="sm-cards results-cards" aria-busy={!res}>
                 {res
                   ? res.people.map((row, i) => (
-                    <Card key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} {...pickProps(row)} />
+                    <Card key={row.rid} row={row} query={query} smart={smart} index={i} selected={open === i} onOpen={openAt} setButton={setButton} {...pickProps(row)} />
                   ))
                   : Array.from({ length: 5 }, (_, i) => (
                     <li key={i} className="sm-rcard" aria-hidden="true">
@@ -283,7 +283,7 @@ export function Results(p: Props) {
                 <tbody>
                   {res
                     ? res.people.map((row, i) => (
-                      <Row key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} {...pickProps(row)} />
+                      <Row key={row.rid} row={row} query={query} smart={smart} index={i} selected={open === i} onOpen={openAt} setButton={setButton} {...pickProps(row)} />
                     ))
                     : Array.from({ length: 8 }, (_, i) => (
                       <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
@@ -320,9 +320,9 @@ export function Results(p: Props) {
 }
 
 type ItemProps = {
-  row: PersonRow; query: string; smart: boolean; selected: boolean
-  onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
-  picked: boolean; pickDisabled: boolean; onPick: () => void
+  row: PersonRow; index: number; query: string; smart: boolean; selected: boolean
+  onOpen: (index: number) => void; setButton: (index: number, el: HTMLButtonElement | null) => void
+  picked: boolean; pickDisabled: boolean; onPick: (row: PersonRow) => void
 }
 
 /** The checkbox that picks a person for «مقارنة». Clicking it never opens the card. */
@@ -330,7 +330,7 @@ function PickBox({ row, picked, pickDisabled, onPick }: Pick<ItemProps, 'row' | 
   const name = [row.first, row.father, row.grand, row.family].filter(Boolean).join(' ')
   return (
     <label className="results-pickcell" onClick={e => e.stopPropagation()} title={pickDisabled ? 'يمكن مقارنة شخصين فقط' : undefined}>
-      <input type="checkbox" className="results-pick" checked={picked} disabled={pickDisabled} onChange={onPick} aria-label={`تحديد ${name || shownId(row.id)} للمقارنة`} />
+      <input type="checkbox" className="results-pick" checked={picked} disabled={pickDisabled} onChange={() => onPick(row)} aria-label={`تحديد ${name || shownId(row.id)} للمقارنة`} />
     </label>
   )
 }
@@ -343,13 +343,13 @@ function Employee() {
   return can('employees') && prefs.badge ? badge : null
 }
 
-function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
+const Row = memo(function Row({ row, index, query, smart, selected, onOpen, setButton, ...pick }: ItemProps) {
   return (
     // النقر على الصف أو الاسم يفتح الدرج؛ زر الاسم هو ما يصله Tab ويعود إليه التركيز عند الإغلاق.
-    <tr aria-selected={selected || undefined} onClick={onOpen}>
+    <tr aria-selected={selected || undefined} onClick={() => onOpen(index)}>
       <td><PickBox row={row} {...pick} /></td>
       <td><span className="sm-idcell"><IdText id={row.id} /><CopyButton id={row.id} /></span></td>
-      <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
+      <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={el => setButton(index, el)} /></td>
       <td>{row.mother ?? <Missing />}</td>
       <td className="date">{row.dob ? <span className="sm-mono">{row.dob}</span> : <Missing />}</td>
       <td>{row.gov ?? <Missing />}</td>
@@ -357,16 +357,16 @@ function Row({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemPr
       <td>{row.eid && <Employee />}</td>
     </tr>
   )
-}
+})
 
 /** Phone layout of one result, as in the step 8 design, plus a copy button next to the ID. */
-function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemProps) {
+const Card = memo(function Card({ row, index, query, smart, selected, onOpen, setButton, ...pick }: ItemProps) {
   const place = [row.gov, row.area].filter(Boolean).join(' · ')
   return (
-    <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={onOpen}>
+    <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={() => onOpen(index)}>
       <div className="sm-rcard__top">
         <div className="sm-li__main">
-          <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
+          <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={el => setButton(index, el)} />
           <span className="sm-idcell"><IdText id={row.id} /><CopyButton id={row.id} /></span>
         </div>
         {row.eid && <Employee />}
@@ -379,7 +379,7 @@ function Card({ row, query, smart, selected, onOpen, buttonRef, ...pick }: ItemP
       </div>
     </li>
   )
-}
+})
 
 /** صفر نتائج: يقتبس الاستعلام ثم اقتراح واحد محدد (المواصفات، القسم 7). */
 function NoResults({ query, smart, suggestion, scope, onSearch, onSmart }: {

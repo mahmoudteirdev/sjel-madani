@@ -13,8 +13,8 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
 /** A problem the user can read; anything else that goes wrong is a fault of ours. */
 export class UserError extends Error {}
 
-const USERNAME = /^[a-z0-9._-]{3,32}$/
-const MAX_PASSWORD = 128
+export const USERNAME = /^[a-z0-9._-]{3,32}$/
+export const MAX_PASSWORD = 128
 /** A session ends after an hour without a request; the screens lock sooner (Settings: 2, 5 or 15 minutes). */
 const IDLE_S = 3600
 /** Wrong passwords from one address in 15 minutes, over all names. An office shares one address, so well above five. */

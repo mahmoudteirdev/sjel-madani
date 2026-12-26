@@ -29,6 +29,10 @@ function sameAge(dob: string) {
 const LOG_MAX = 5_000
 const YEAR_MS = 366 * 86_400_000
 const BODY_MAX = 1024 * 1024
+const KEEP_MS = 10 * 60_000
+const KEEP_MAX = 1000
+/** A request that takes longer is written down: its name and time only, never what was asked. */
+const SLOW_MS = 500
 /** However busy, a session asks for the password again after a working day. */
 const SESSION_MAX_MS = 12 * 3600_000
 
@@ -105,9 +109,18 @@ export function createApi({ db, registry: run, secret, logKey, url, clientIp }: 
   const log = createLog(db, logKey)
   const origin = new URL(url).origin
 
-  // The employees directory is searched in memory, as in the browser: loaded once, on first use.
-  let employees: Promise<EmployeeIndex> | null = null
-  const directory = () => employees ??= employeeRows(run).then(rows => loadEmployees(() => rows as never)).catch(e => { employees = null; throw e })
+  // What changes only when the registry is loaded again is kept in memory: for ten minutes, so a new load shows by itself.
+  const kept = new Map<string, { at: number; value: Promise<unknown> }>()
+  const keep = <T,>(key: string, get: () => Promise<T>): Promise<T> => {
+    const k = kept.get(key)
+    if (k && Date.now() - k.at < KEEP_MS) return k.value as Promise<T>
+    if (kept.size >= KEEP_MAX) kept.clear()
+    const value = get().catch(e => { kept.delete(key); throw e })
+    kept.set(key, { at: Date.now(), value })
+    return value
+  }
+  // The employees directory is searched in memory, as in the browser.
+  const directory = () => keep<EmployeeIndex>('employees', () => employeeRows(run).then(rows => loadEmployees(() => rows as never)))
 
   const rows = (r: Role) => Math.max(PAGE_MAX, exportLimit(r))
   const timed = async <T extends object>(f: () => Promise<T>) => {
@@ -147,8 +160,11 @@ export function createApi({ db, registry: run, secret, logKey, url, clientIp }: 
       else for (const p of found) await log.record(me, { action: 'view', text: `${nameOf(p)} · مقارنة`, id: p.id, seen: true })
       return found
     } },
-    stats: { answer: () => getStats(run) },
-    geo: { answer: b => geo(run, maybe(b.gov, orNull(int)), maybe(b.area, v => int(v))) },
+    stats: { answer: () => keep('stats', () => getStats(run)) },
+    geo: { answer: b => {
+      const gov = maybe(b.gov, orNull(int)), area = maybe(b.area, v => int(v))
+      return keep(`geo ${gov} ${area}`, () => geo(run, gov, area))
+    } },
     household: { needs: 'household', answer: async (b, me) => {
       const page = await householdPage(run, int(b.rid), int(b.offset))
       if (page.complete) await log.spend(me, page.people.length)
@@ -266,7 +282,7 @@ export function createApi({ db, registry: run, secret, logKey, url, clientIp }: 
   }
 
   return async (req: Request): Promise<Response> => {
-    const cookies: string[] = []
+    const cookies: string[] = [], started = performance.now()
     let status = 200
     let body: string
     try {
@@ -282,6 +298,8 @@ export function createApi({ db, registry: run, secret, logKey, url, clientIp }: 
       if (!known) console.error('api', (e as Error)?.name, (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code ?? '')
       body = JSON.stringify(told ? { error: e instanceof TooMany ? 'too-many' : 'user', message: e.message } : { error: e instanceof Refused ? e.message : e instanceof LockedOut ? 'unusual' : 'failed' })
     }
+    const ms = Math.round(performance.now() - started), name = new URL(req.url).pathname.replace(/^\/api\//, '')
+    if (ms > SLOW_MS && (name === 'login' || Object.hasOwn(requests, name))) console.warn('slow', name, ms)
     const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
     for (const c of cookies) headers.append('set-cookie', c)
     return new Response(body, { status, headers })

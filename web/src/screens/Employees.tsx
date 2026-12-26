@@ -1,6 +1,6 @@
 // Employees directory (Phase 2, task 3): search by name, employee number or national ID; link status
 // with the civil registry; the «غير مرتبط» filter; table on desktop, cards on phones; employee drawer.
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { db } from '../db/client.ts'
 import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
 import type { EmployeeRow, EmployeesResponse, IndexStats } from '../db/protocol.ts'
@@ -56,7 +56,7 @@ export function Employees(p: Props) {
   const current = loaded?.key === key ? loaded : null
   const res = current && 'r' in current ? current.r : null
   const failed = current && 'error' in current ? current.error : null
-  const { open, openAt, select, close, buttonRef } = useRowSelection(key, res?.rows.length ?? 0, res && p.openRid !== undefined ? res.rows.findIndex(r => r.rid === p.openRid) : -1)
+  const { open, openAt, select, close, setButton } = useRowSelection(key, res?.rows.length ?? 0, res && p.openRid !== undefined ? res.rows.findIndex(r => r.rid === p.openRid) : -1)
 
   // A page that came back through the browser history can be past the end once the rows per page changed.
   const pastEnd = res !== null && res.total > 0 && res.rows.length === 0
@@ -132,7 +132,7 @@ export function Employees(p: Props) {
               {phone ? (
                 <ul className="sm-cards results-cards" aria-busy={!res}>
                   {res
-                    ? res.rows.map((row, i) => <Card key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />)
+                    ? res.rows.map((row, i) => <Card key={row.rid} row={row} query={query} smart={smart} index={i} selected={open === i} onOpen={openAt} setButton={setButton} />)
                     : Array.from({ length: 5 }, (_, i) => (
                       <li key={i} className="sm-rcard" aria-hidden="true"><span className="sm-skel" style={{ width: 200 }} /><span className="sm-skel" style={{ width: 240 }} /></li>
                     ))}
@@ -153,7 +153,7 @@ export function Employees(p: Props) {
                     </thead>
                     <tbody>
                       {res
-                        ? res.rows.map((row, i) => <Row key={row.rid} row={row} query={query} smart={smart} selected={open === i} onOpen={() => openAt(i)} buttonRef={buttonRef(i)} />)
+                        ? res.rows.map((row, i) => <Row key={row.rid} row={row} query={query} smart={smart} index={i} selected={open === i} onOpen={openAt} setButton={setButton} />)
                         : Array.from({ length: 8 }, (_, i) => (
                           <tr key={i} aria-hidden="true" style={{ cursor: 'default' }}>
                             {[70, 220, 80, 60, 140, 80, 60].map((w, j) => <td key={j}><span className="sm-skel" style={{ width: w }} /></td>)}
@@ -188,18 +188,18 @@ export function Employees(p: Props) {
 }
 
 type ItemProps = {
-  row: EmployeeRow; query: string; smart: boolean; selected: boolean
-  onOpen: () => void; buttonRef: (el: HTMLButtonElement | null) => void
+  row: EmployeeRow; index: number; query: string; smart: boolean; selected: boolean
+  onOpen: (index: number) => void; setButton: (index: number, el: HTMLButtonElement | null) => void
 }
 
 const Eid = ({ eid }: { eid: string | null }) =>
   eid ? <span className="sm-idcell"><span className="sm-mono">{eid}</span><CopyButton id={eid} what="eid" /></span> : <Missing />
 
-function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+const Row = memo(function Row({ row, index, query, smart, selected, onOpen, setButton }: ItemProps) {
   return (
-    <tr aria-selected={selected || undefined} onClick={onOpen}>
+    <tr aria-selected={selected || undefined} onClick={() => onOpen(index)}>
       <td><Eid eid={row.eid} /></td>
-      <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} /></td>
+      <td><OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={el => setButton(index, el)} /></td>
       <td>{row.job ? <span className="cell-clip" title={row.job} style={{ maxWidth: 180 }}>{row.job}</span> : <Missing />}</td>
       <td>{row.grade ?? <Missing />}</td>
       <td>{row.workplace ? <span className="cell-clip" title={row.workplace} style={{ maxWidth: 220 }}>{row.workplace}</span> : <Missing />}</td>
@@ -207,14 +207,14 @@ function Row({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
       <td><LinkBadge link={row.link} /></td>
     </tr>
   )
-}
+})
 
-function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
+const Card = memo(function Card({ row, index, query, smart, selected, onOpen, setButton }: ItemProps) {
   return (
-    <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={onOpen}>
+    <li className="sm-rcard results-card" aria-current={selected || undefined} onClick={() => onOpen(index)}>
       <div className="sm-rcard__top">
         <div className="sm-li__main">
-          <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={buttonRef} />
+          <OpenName name={row} query={query} smart={smart} selected={selected} buttonRef={el => setButton(index, el)} />
           <Eid eid={row.eid} />
         </div>
         <LinkBadge link={row.link} />
@@ -225,4 +225,4 @@ function Card({ row, query, smart, selected, onOpen, buttonRef }: ItemProps) {
       </div>
     </li>
   )
-}
+})

@@ -48,7 +48,10 @@ try {
     grant usage on schema app to sjel_app;
     grant select, insert, update, delete on app."user", app.session, app.account, app.verification, app.login_attempt, app.usage to sjel_app;
     grant select, insert on app.log to sjel_app; -- the access log is never changed; old entries go by prune_log only
-    grant execute on function app.prune_log() to sjel_app;`)
+    grant execute on function app.prune_log() to sjel_app;
+    -- A query that hangs is stopped instead of holding its connection.
+    alter role sjel_app set statement_timeout = '30s';
+    alter role sjel_reader set statement_timeout = '30s';`)
   const loaded = (await client.query("select 1 from pg_namespace where nspname = 'registry'")).rowCount
   if (loaded) await client.query(readFileSync(file('grants.sql'), 'utf8'))
   // LOG_KEY: must stay the same, or people can no longer be found in the older part of the log.

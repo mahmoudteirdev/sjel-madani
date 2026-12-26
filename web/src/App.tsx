@@ -1,25 +1,20 @@
 // App shell: the session, screen state in the browser history (never the query in the URL), the registry's
 // stats, recent searches and theme.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PublicUser, Role } from './auth/accounts.ts'
 import { endSession, idleFor, idleMs, loadSession, saveSession, signedIn, stopActivity, touchSession, UserContext, type Session } from './auth/session.ts'
-import { Admin, AdminTabs, type AdminTab } from './screens/Admin.tsx'
+import { AdminTabs, type AdminTab } from './screens/AdminTabs.tsx'
 import { ChangePassword, Lock, Login } from './screens/Auth.tsx'
 import { Empty } from './ui/Pager.tsx'
 import { db, whenEnded } from './db/client.ts'
 import type { FindResponse, IndexStats } from './db/protocol.ts'
 import { Home } from './screens/Home.tsx'
-import { Bulk, type BulkInput } from './screens/Bulk.tsx'
-import { Compare } from './screens/Compare.tsx'
-import { Duplicates, type DupFilter, type Pair } from './screens/Duplicates.tsx'
-import { Employees } from './screens/Employees.tsx'
-import { Exports } from './screens/Exports.tsx'
-import { FamilyScreen, HouseholdScreen } from './screens/Family.tsx'
-import { Geo, type GeoSelection } from './screens/Geo.tsx'
-import { Metrics } from './screens/Metrics.tsx'
+import type { BulkInput } from './screens/Bulk.tsx'
+import type { DupFilter, Pair } from './screens/Duplicates.tsx'
+import type { GeoSelection } from './screens/Geo.tsx'
 import { Palette } from './screens/Palette.tsx'
 import { Results, type GovFilter } from './screens/Results.tsx'
-import { Settings } from './screens/Settings.tsx'
+import { ScreenError, ScreenLoading } from './screens/ScreenLoading.tsx'
 import { isIdQuery } from './search/search.ts'
 import { logOpen, logSearch } from './ui/metrics.ts'
 import { addRecent, clearRecent, loadRecent, setRecentOwner } from './ui/recent.ts'
@@ -45,6 +40,19 @@ type View = { screen: 'home' } | ResultsView | EmployeesView | BulkView | Person
 
 const HOME: View = { screen: 'home' }
 const NO_BULK: BulkInput = { text: '', source: null, focusLine: null }
+// Home and the results come with the app; every other screen is a file of its own, fetched when it is first opened.
+const Admin = lazy(() => import('./screens/Admin.tsx').then(m => ({ default: m.Admin })))
+const Bulk = lazy(() => import('./screens/Bulk.tsx').then(m => ({ default: m.Bulk })))
+const Compare = lazy(() => import('./screens/Compare.tsx').then(m => ({ default: m.Compare })))
+const Duplicates = lazy(() => import('./screens/Duplicates.tsx').then(m => ({ default: m.Duplicates })))
+const Employees = lazy(() => import('./screens/Employees.tsx').then(m => ({ default: m.Employees })))
+const Exports = lazy(() => import('./screens/Exports.tsx').then(m => ({ default: m.Exports })))
+const FamilyScreen = lazy(() => import('./screens/Family.tsx').then(m => ({ default: m.FamilyScreen })))
+const HouseholdScreen = lazy(() => import('./screens/Family.tsx').then(m => ({ default: m.HouseholdScreen })))
+const Geo = lazy(() => import('./screens/Geo.tsx').then(m => ({ default: m.Geo })))
+const Metrics = lazy(() => import('./screens/Metrics.tsx').then(m => ({ default: m.Metrics })))
+const Settings = lazy(() => import('./screens/Settings.tsx').then(m => ({ default: m.Settings })))
+
 const UNUSUAL = 'قُفل الحساب تلقائيًا بعد نشاط غير معتاد (اطلاع على عدد كبير من السجلات خلال ساعة). اطلب من مدير النظام فتحه.'
 
 /** Whether the role may see this view (it can come back through the browser history after a role change). */
@@ -247,6 +255,8 @@ function App() {
         onLock={() => lock(auth)}
         onSignOut={() => signOut()}
       />
+      <ScreenError key={view.screen}>
+      <Suspense fallback={<ScreenLoading />}>
       {!permitted(view, auth.user.role) ? (
         <main className="app-page family-page">
           <Empty title="غير مسموح" text="هذه الصفحة غير متاحة لدورك. يحدد مدير النظام الأدوار من شاشة المستخدمين.">
@@ -362,6 +372,8 @@ function App() {
           onCompare={(a, b) => go({ screen: 'compare', a, b, from: 'results', queue: [] })}
         />
       )}
+      </Suspense>
+      </ScreenError>
       {!auth.locked && <Palette
         open={palette}
         onOpen={() => setPalette(true)}

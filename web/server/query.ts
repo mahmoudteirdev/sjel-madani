@@ -226,21 +226,26 @@ export async function getFamily(run: Run, rid: number): Promise<Family | null> {
     else add('mother', false, true, here.slice(0, FAMILY_MAX))
   }
 
+  const isSib = (r: Raw) => r.rid !== rid && r.father === p.father && r.grand === p.grand && r.family === p.family
+  const isChild = (r: Raw) => r.rid !== rid && r.father === p.first && r.grand === p.father && r.family === p.family && older(p, r, 15)
+  // Neither of these two searches outside the house needs the other's answer.
+  const [sibsAway, kidsAway] = await Promise.all([
+    p.father && p.grand && p.family && p.mother ? anywhere(run, [p.father, p.grand, p.family], r => isSib(r) && r.mother === p.mother && !inHouse.has(r.rid)) : [],
+    p.first && p.father && p.family && p.g !== 'f' ? anywhere(run, [p.first, p.father, p.family], r => isChild(r) && !inHouse.has(r.rid)) : [],
+  ])
+
   // Siblings: same father, grandfather, family; the mother's name decides sure / maybe.
   if (p.father && p.grand && p.family) {
-    const isSib = (r: Raw) => r.rid !== rid && r.father === p.father && r.grand === p.grand && r.family === p.family
     const here = mates.filter(isSib)
     add('sibling', true, true, here.filter(r => p.mother && r.mother === p.mother))
     add('sibling', false, true, here.filter(r => !p.mother || !r.mother))
-    if (p.mother) add('sibling', false, false, await anywhere(run, [p.father, p.grand, p.family], r => isSib(r) && r.mother === p.mother && !inHouse.has(r.rid)))
+    add('sibling', false, false, sibsAway)
   }
 
   // Children, as the father …
   if (p.first && p.father && p.family && p.g !== 'f') {
-    const isChild = (r: Raw) => r.rid !== rid && r.father === p.first && r.grand === p.father && r.family === p.family && older(p, r, 15)
     add('child', true, true, mates.filter(isChild))
-    const away = await anywhere(run, [p.first, p.father, p.family], r => isChild(r) && !inHouse.has(r.rid))
-    if (away.length <= FAMILY_MAX) add('child', false, false, away)
+    if (kidsAway.length <= FAMILY_MAX) add('child', false, false, kidsAway)
   }
   // … and as the mother (house only).
   if (p.first && p.g !== 'm' && house) {
@@ -269,12 +274,13 @@ export async function dupPairs(run: Run): Promise<DupRow[]> {
 /** The governorates; the areas of gov when one is picked; the hoods of area when one is picked too. */
 export async function geo(run: Run, gov?: number | null, area?: number): Promise<{ govs: GeoRow[]; areas: GeoRow[] | null; hoods: GeoRow[] | null }> {
   const rows = (sql: string, params?: unknown[]) => run(sql, params) as unknown as Promise<GeoRow[]>
-  return {
-    govs: await rows(`select c.gov as code, g.name, sum(c.n)::int as n, sum(c.emps)::int as emps from registry.geo_counts c
+  const [govs, areas, hoods] = await Promise.all([
+    rows(`select c.gov as code, g.name, sum(c.n)::int as n, sum(c.emps)::int as emps from registry.geo_counts c
       left join registry.govs g on g.code = c.gov group by c.gov, g.name order by c.gov is null, n desc, c.gov`),
-    areas: gov === undefined ? null : await rows(`select c.area as code, a.name, sum(c.n)::int as n, sum(c.emps)::int as emps from registry.geo_counts c
+    gov === undefined ? null : rows(`select c.area as code, a.name, sum(c.n)::int as n, sum(c.emps)::int as emps from registry.geo_counts c
       left join registry.areas a on a.code = c.area where c.gov is not distinct from $1::int group by c.area, a.name order by c.area is null, n desc, c.area`, [gov]),
-    hoods: gov === undefined || area === undefined ? null : await rows(`select hood_no as code, null as name, n, emps from registry.geo_counts
+    gov === undefined || area === undefined ? null : rows(`select hood_no as code, null as name, n, emps from registry.geo_counts
       where gov is not distinct from $1::int and area = $2 order by hood_no is null, hood_no`, [gov, area]),
-  }
+  ])
+  return { govs, areas, hoods }
 }

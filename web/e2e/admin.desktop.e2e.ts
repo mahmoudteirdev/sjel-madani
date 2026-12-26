@@ -140,3 +140,30 @@ test('axe: users and roles pass WCAG 2.2 AA (light and dark)', async ({ ready: p
     }
   }
 })
+
+test('access log: comes a page at a time, and a new filter starts at the first page', async ({ ready: page }) => {
+  const origin = new URL(page.url()).origin
+  await Promise.all(Array.from({ length: 60 }, (_, i) => page.request.post('/api/find', { data: { query: `بحث رقم${i}`, smart: true, offset: 0 }, headers: { origin } })))
+  await openAdmin(page, 'سجل الاطلاع')
+  const rows = page.locator('.admin-log tbody tr')
+  await expect(page.getByRole('status').filter({ hasText: 'عملية' })).toContainText('60 عملية اليوم')
+  await expect(rows).toHaveCount(50)
+  await page.getByRole('button', { name: 'التالي' }).click()
+  await expect(rows).toHaveCount(10)
+  await page.getByLabel('نوع العملية').selectOption({ label: 'بحث' })
+  await expect(rows).toHaveCount(50)
+})
+
+test('a screen whose file does not come says so, and the rest of the app goes on', async ({ ready: page }) => {
+  await page.route('**/assets/Settings-*.js', r => r.abort())
+  const nav = page.getByRole('navigation', { name: 'التنقل الرئيسي' })
+  await nav.getByRole('link', { name: 'الإعدادات' }).click()
+  await expect(page.getByText('تعذّر فتح الصفحة')).toBeVisible()
+  await nav.getByRole('link', { name: 'المواطنون' }).click()
+  await expect(page.getByRole('heading', { name: 'سجل المواطنين' })).toBeVisible()
+  await page.unroute('**/assets/Settings-*.js')
+  await nav.getByRole('link', { name: 'الإعدادات' }).click()
+  await page.getByRole('button', { name: 'إعادة التحميل' }).click()
+  await nav.getByRole('link', { name: 'الإعدادات' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'الإعدادات' })).toBeVisible()
+})

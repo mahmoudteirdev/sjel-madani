@@ -7,7 +7,7 @@ import type { Run } from './query.ts'
 
 /** Accounts: a pool, since some changes need a transaction. */
 export const accountsDb = (url: string) => {
-  const pool = new Pool({ connectionString: url })
+  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 10_000 })
   // A connection lost while idle: the pool makes another. Without a listener it would end the process.
   pool.on('error', (e: Error) => console.error('db', e.name))
   return { db: drizzle({ client: pool, schema, casing: 'snake_case' }) as Db, pool, close: () => pool.end() }
@@ -16,5 +16,6 @@ export const accountsDb = (url: string) => {
 /** The registry: single read-only queries over HTTP. */
 export function registryDb(url: string): Run {
   const sql = neon(url)
-  return (query, params) => sql.query(query, params)
+  // The database itself gives up after 30 s (setup-db.ts); this is for an answer that never comes.
+  return (query, params) => sql.query(query, params, { fetchOptions: { signal: AbortSignal.timeout(35_000) } })
 }

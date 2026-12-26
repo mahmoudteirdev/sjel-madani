@@ -121,8 +121,10 @@ export function createLog(db: Db, key: string) {
 
   async function page(where: SQL | undefined, offset: number, limit: number): Promise<LogPage> {
     const kept = and(where, gt(log.t, minutesAgo(KEEP_DAYS * 24 * 60)))
-    const [{ total }] = await db.select({ total: count() }).from(log).where(kept)
-    const rows = await db.select().from(log).where(kept).orderBy(desc(log.t), desc(log.seq)).limit(limit).offset(offset)
+    const [[{ total }], rows] = await Promise.all([
+      db.select({ total: count() }).from(log).where(kept),
+      db.select().from(log).where(kept).orderBy(desc(log.t), desc(log.seq)).limit(limit).offset(offset),
+    ])
     return {
       total,
       // The hash stays here: the screens have no use for it.

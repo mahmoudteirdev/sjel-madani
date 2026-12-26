@@ -3,7 +3,7 @@
 import { CheckIcon, ShieldWarningIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ROLE_TEXT, ROLES, type PublicUser, type Role } from '../auth/accounts.ts'
-import { ACTION_TEXT, KEEP_DAYS, type Action, type Entry } from '../auth/entry.ts'
+import { ACTION_TEXT, KEEP_DAYS, type Action, type Entry, type LogPage } from '../auth/entry.ts'
 import { useUser } from '../auth/session.ts'
 import { db } from '../db/client.ts'
 import { count } from '../ui/format.ts'
@@ -14,20 +14,6 @@ import { ExportButton } from '../export/ExportButton.tsx'
 import { exportLimit, type Field as ExportField } from '../export/export.ts'
 
 const ic = { 'aria-hidden': true } as const
-
-export type AdminTab = 'users' | 'roles' | 'log' | 'dups' | 'metrics'
-const TABS: [AdminTab, string][] = [['users', 'المستخدمون'], ['roles', 'الأدوار والصلاحيات'], ['log', 'سجل الاطلاع'], ['dups', 'كشف التكرار'], ['metrics', 'مؤشرات النجاح']]
-
-/** The tabs of the admin area, shown on each of its pages. */
-export function AdminTabs({ current, onTab }: { current: AdminTab; onTab: (t: AdminTab) => void }) {
-  return (
-    <nav className="sm-tabs admin-tabs" aria-label="أقسام الإدارة">
-      {TABS.map(([t, label]) => (
-        <a key={t} href="/" className="sm-tab" aria-current={t === current ? 'page' : undefined} onClick={e => { e.preventDefault(); onTab(t) }}>{label}</a>
-      ))}
-    </nav>
-  )
-}
 
 export function Admin({ tab, tabs, onSelfChange }: { tab: 'users' | 'roles' | 'log'; tabs: ReactNode; onSelfChange: (u: PublicUser) => void }) {
   return (
@@ -252,6 +238,12 @@ const logFields: ExportField<Entry>[] = [
 // Only what an admin should notice stands out: data leaving the app, and alerts.
 const BADGE: Partial<Record<Action, string>> = { export: 'sm-badge--warning', alert: 'sm-badge--danger' }
 
+const filter = (day: number, user: string, action: Action | '', id: string) => {
+  const end = new Date(day)
+  end.setDate(end.getDate() + 1)
+  return { from: day, to: end.getTime(), user: user || undefined, action: action || undefined, id: id || undefined }
+}
+
 function Log() {
   const { pageSize } = usePrefs()
   const tableClass = useTableClass()
@@ -260,10 +252,11 @@ function Log() {
   const [user, setUser] = useState('')
   const [action, setAction] = useState<Action | ''>('')
   const [id, setId] = useState('')
-  const [rows, setRows] = useState<Entry[] | null>(null)
+  const [shown, setShown] = useState<LogPage | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [alerts, setAlerts] = useState<Entry[]>([])
   const [page, setPage] = useState(0)
+  const rows = shown?.entries, total = shown?.total ?? 0
   const digits = id.replace(/\s/g, '')
   const idValid = digits === '' || /^\d{9}$/.test(digits)
 
@@ -274,14 +267,12 @@ function Log() {
   useEffect(() => {
     if (!idValid) return
     let live = true
-    const end = new Date(day)
-    end.setDate(end.getDate() + 1)
-    db.wholeLog({ from: day, to: end.getTime(), user: user || undefined, action: action || undefined, id: digits || undefined }).then(
-      r => { if (live) { setRows(r); setFailed(null); setPage(0) } },
-      (e: Error) => { if (live) { setRows(null); setFailed(e.message) } },
+    db.readLog({ ...filter(day, user, action, digits), offset: page * pageSize, limit: pageSize }).then(
+      r => { if (live) { setShown(r); setFailed(null) } },
+      (e: Error) => { if (live) { setShown(null); setFailed(e.message) } },
     )
     return () => { live = false }
-  }, [day, user, action, digits, idValid])
+  }, [day, user, action, digits, idValid, page, pageSize])
 
   const [today] = useState(() => dayStart(Date.now()))
   return (
@@ -295,28 +286,28 @@ function Log() {
       <section className="sm-panel" aria-label="سجل الاطلاع" style={{ minWidth: 0 }}>
         <div className="sm-panel__head admin-filters">
           <Field label="التاريخ">
-            <span className="sm-input sm-input--sm"><input type="date" value={dateValue(day)} max={dateValue(today)} onChange={e => e.target.value && setDay(parseDate(e.target.value))} /></span>
+            <span className="sm-input sm-input--sm"><input type="date" value={dateValue(day)} max={dateValue(today)} onChange={e => { if (e.target.value) { setDay(parseDate(e.target.value)); setPage(0) } }} /></span>
           </Field>
           <Field label="المستخدم">
-            <span className="sm-input sm-input--sm"><select className="app-select" value={user} onChange={e => setUser(e.target.value)}>
+            <span className="sm-input sm-input--sm"><select className="app-select" value={user} onChange={e => { setUser(e.target.value); setPage(0) }}>
               <option value="">الكل</option>
               {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select></span>
           </Field>
           <Field label="نوع العملية">
-            <span className="sm-input sm-input--sm"><select className="app-select" value={action} onChange={e => setAction(e.target.value as Action | '')}>
+            <span className="sm-input sm-input--sm"><select className="app-select" value={action} onChange={e => { setAction(e.target.value as Action | ''); setPage(0) }}>
               <option value="">الكل</option>
               {(Object.keys(ACTION_TEXT) as Action[]).map(a => <option key={a} value={a}>{ACTION_TEXT[a]}</option>)}
             </select></span>
           </Field>
           <Field label="رقم هوية">
             <span className={`sm-input sm-input--sm sm-input--mono${idValid ? '' : ' sm-input--invalid'}`}>
-              <input value={id} onChange={e => setId(e.target.value)} inputMode="numeric" aria-invalid={!idValid || undefined} />
+              <input value={id} onChange={e => { setId(e.target.value); setPage(0) }} inputMode="numeric" aria-invalid={!idValid || undefined} />
             </span>
           </Field>
           <span style={{ flex: 1 }} />
           <span className="body-sm" role="status" style={{ color: 'var(--ink-muted)', alignSelf: 'flex-end' }}>
-            {rows && <><span className="sm-num">{count(rows.length)}</span> عملية {day === today ? 'اليوم' : 'في هذا اليوم'}</>}
+            {rows && <><span className="sm-num">{count(total)}</span> عملية {day === today ? 'اليوم' : 'في هذا اليوم'}</>}
           </span>
           {rows && (
             <ExportButton
@@ -324,23 +315,23 @@ function Log() {
               text="تصدير السجل"
               label="سجل الاطلاع"
               about={`سجل الاطلاع: يوم ${dateValue(day)}${user ? ` · ${users.find(u => u.id === user)?.name}` : ''}${action ? ` · ${ACTION_TEXT[action]}` : ''}${digits ? ' · هوية محددة' : ''}`}
-              count={rows.length}
+              count={total}
               fields={logFields}
-              load={async () => rows}
+              load={() => db.wholeLog(filter(day, user, action, digits))}
               alwaysMasked
             />
           )}
         </div>
         {failed ? (
           <Empty title="تعذّر عرض السجل" text={failed} />
-        ) : rows && rows.length === 0 ? (
+        ) : rows && total === 0 ? (
           <Empty title="لا عمليات" text="لا توجد عمليات تطابق هذا التصفية في هذا اليوم." />
         ) : (
           <div className="sm-tablescroll" style={{ overflowX: 'auto' }}>
             <table className={`${tableClass} admin-table admin-log`}>
               <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>السجل أو الاستعلام</th><th>الهوية</th></tr></thead>
               <tbody>
-                {(rows ?? []).slice(page * pageSize, (page + 1) * pageSize).map(e => (
+                {(rows ?? []).map(e => (
                   <tr key={e.seq}>
                     <td><span className="sm-num">{clock(e.t)}</span></td>
                     <td>{e.userName}</td>
@@ -353,7 +344,7 @@ function Log() {
             </table>
           </div>
         )}
-        {rows && rows.length > pageSize && <Pager total={rows.length} page={page} onPage={setPage} />}
+        {total > pageSize && <Pager total={total} page={page} onPage={setPage} />}
         <p className="caption" style={{ margin: 0, padding: 'var(--space-3) var(--space-4)', color: 'var(--ink-subtle)' }}>
           السجل للقراءة فقط ولا يمكن حذفه من التطبيق. يُحفظ {count(KEEP_DAYS)} يومًا، والهويات فيه مخفية جزئيًا.
         </p>

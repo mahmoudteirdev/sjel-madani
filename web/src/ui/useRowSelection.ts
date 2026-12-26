@@ -1,6 +1,6 @@
 // Which row of the current page is open in the drawer. Closes by itself when the page, query or
 // filter changes (key), and gives focus back to the row's name button on close (spec, section 10).
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 /** auto: a row to open by itself once per key (a person or employee opened from the palette), or -1. */
@@ -13,9 +13,13 @@ export function useRowSelection(key: string, count: number, auto = -1) {
   }
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const open = sel?.key === key && sel.index < count ? sel.index : null
+  // The same functions on every render, so a row that did not change is not drawn again.
+  const openAt = useCallback((i: number) => setSel({ key, index: i }), [key])
+  const setButton = useCallback((i: number, el: HTMLButtonElement | null) => { buttons.current[i] = el }, [])
   return {
     open,
-    openAt: (i: number) => setSel({ key, index: i }),
+    openAt,
+    setButton,
     /** Prev/next from the drawer: also keeps the row in view. */
     select: (i: number) => {
       setSel({ key, index: i })
@@ -26,6 +30,5 @@ export function useRowSelection(key: string, count: number, auto = -1) {
       flushSync(() => setSel(null))
       if (open !== null) buttons.current[open]?.focus()
     },
-    buttonRef: (i: number) => (el: HTMLButtonElement | null) => { buttons.current[i] = el },
   }
 }
