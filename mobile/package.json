@@ -1,11 +1,12 @@
 {
   "name": "sjel-madani-mobile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "expo": "~57.0.34",
+    "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.25",
     "expo-dev-client": "~57.0.22",
     "expo-font": "~57.0.4",

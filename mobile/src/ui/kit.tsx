@@ -13,7 +13,15 @@ const Show = themed(EyeIcon)
 const Hide = themed(EyeSlashIcon)
 cssInterop(ActivityIndicator, { className: { target: 'style', nativeStyleToProp: { color: true } } })
 
-export const Text = ({ className = '', ...p }: TextProps) => <RNText className={`font-sans text-md text-ink ${className}`} {...p} />
+const SIZE = /(^| )text-(xs|sm|md|lg|xl|2xl)( |$)/
+const COLOUR = /(^| )text-(?!(xs|sm|md|lg|xl|2xl|center)( |$))/
+/** The usual font, size and colour, each only where the class names none: of two, the later in the stylesheet would win. */
+export const Text = ({ className = '', ...p }: TextProps) => (
+  <RNText className={`${className.includes('font-mono') ? '' : 'font-sans'} ${SIZE.test(className) ? '' : 'text-md'} ${COLOUR.test(className) ? '' : 'text-ink'} ${className}`} {...p} />
+)
+
+/** Numbers in groups, read left to right. The mark before them keeps a line of nothing else on the right, as Arabic is. */
+export const ltr = (s: string | number) => `\u200f\u2066${s}\u2069`
 
 export function Button({ children, onPress, busy, kind = 'primary' }: { children: string; onPress: () => void; busy?: boolean; kind?: 'primary' | 'ghost' }) {
   const primary = kind === 'primary'

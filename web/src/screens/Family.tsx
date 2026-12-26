@@ -5,9 +5,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/client.ts'
 import { IdText } from '../ui/IdText.tsx'
 import { shownId, usePrefs, useTableClass } from '../ui/settings.ts'
-import type { Family, FamilyLink, Gender, PersonRow, Relation } from '../db/protocol.ts'
+import type { Family, FamilyLink, PersonRow, Relation } from '../db/protocol.ts'
 import { CopyButton } from '../ui/CopyId.tsx'
-import { age, residents } from '../ui/format.ts'
+import { age, relationLabel, residents } from '../ui/format.ts'
 import { Missing } from '../ui/Missing.tsx'
 import { Empty, Pager } from '../ui/Pager.tsx'
 import { useMedia } from '../ui/useMedia.ts'
@@ -28,17 +28,6 @@ interface Props {
 }
 
 const fullName = (p: PersonRow) => [p.first, p.father, p.grand, p.family].filter(Boolean).join(' ')
-
-/** «الأب»، «أخت»، «ابن/ابنة» (gender unknown): the relation of a link to the selected person. */
-function relationLabel(rel: Relation, gender: Gender): string {
-  switch (rel) {
-    case 'grandfather': return 'الجد لأب'
-    case 'father': return 'الأب'
-    case 'mother': return 'الأم'
-    case 'sibling': return gender === 'm' ? 'أخ' : gender === 'f' ? 'أخت' : 'أخ/أخت'
-    case 'child': return gender === 'm' ? 'ابن' : gender === 'f' ? 'ابنة' : 'ابن/ابنة'
-  }
-}
 
 type Loaded = { rid: number; family: Family | null } | { rid: number; error: string }
 

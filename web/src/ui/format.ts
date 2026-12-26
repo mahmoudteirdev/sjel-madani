@@ -1,4 +1,5 @@
 // تنسيق الأرقام والأزمنة للعرض. الأرقام لاتينية دائمًا (0–9) حسب المواصفات.
+import type { Gender, Relation } from '../db/protocol.ts'
 
 /** 3559320 ← «3,559,320». */
 export const count = (n: number) => n.toLocaleString('en-US')
@@ -89,4 +90,15 @@ export function ago(at: number, now = Date.now()): string {
   if (abs < 3600) return rtf.format(Math.round(s / 60), 'minute')
   if (abs < 86400) return rtf.format(Math.round(s / 3600), 'hour')
   return rtf.format(Math.round(s / 86400), 'day')
+}
+
+/** «الأب»، «أخت»، «ابن/ابنة» (gender unknown): the relation of a link to the selected person. */
+export function relationLabel(rel: Relation, gender: Gender): string {
+  switch (rel) {
+    case 'grandfather': return 'الجد لأب'
+    case 'father': return 'الأب'
+    case 'mother': return 'الأم'
+    case 'sibling': return gender === 'm' ? 'أخ' : gender === 'f' ? 'أخت' : 'أخ/أخت'
+    case 'child': return gender === 'm' ? 'ابن' : gender === 'f' ? 'ابنة' : 'ابن/ابنة'
+  }
 }
