@@ -1,4 +1,4 @@
-# Builds the Android app, signs it, and publishes it as a preview release.
+# Builds the Android app, signs it, and publishes it as a release.
 # Start it by pushing a tag that matches the version in mobile/app.json:  git tag android-v0.1.0 && git push origin android-v0.1.0
 name: Android release
 
@@ -63,4 +63,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS.txt --prerelease --title "Android ${GITHUB_REF_NAME#android-v} (preview)" --notes-file RELEASE_NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS.txt --title "Android ${GITHUB_REF_NAME#android-v} (preview)" --notes-file RELEASE_NOTES.md
